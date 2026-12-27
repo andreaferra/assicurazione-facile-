@@ -1,25 +1,32 @@
 package it.andrea.polizzalinear
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /** Elenco di polizze e comunicazioni. */
 class MainActivity : ComponentActivity() {
 
     private lateinit var store: Store
     private lateinit var syncButton: Button
+    private lateinit var updateButton: Button
     private lateinit var status: TextView
     private lateinit var policyList: LinearLayout
     private lateinit var messageList: LinearLayout
@@ -66,7 +73,39 @@ class MainActivity : ComponentActivity() {
 
         label("Comunicazioni", size = 24f, bold = true)
         messageList = add(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL })
+
+        label("Versione ${installedVersion()}", size = 14f, bottomDp = 0)
+        updateButton = button("Cerca aggiornamenti") { checkUpdates() }
     }
+
+    private fun installedVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+
+    private fun checkUpdates() {
+        updateButton.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val update = withContext(Dispatchers.IO) { Updates.find(installedVersion()) }
+                if (update == null) toast("Hai già l'ultima versione") else proposeUpdate(update)
+            } catch (e: IOException) {
+                toast("Controllo non riuscito: ${e.message}")
+            } finally {
+                updateButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun proposeUpdate(update: AppUpdate) {
+        AlertDialog.Builder(this)
+            .setTitle("Versione ${update.version} disponibile")
+            .setMessage("Si scarica dal browser. Poi apri il file e conferma: i dati nell'app restano.")
+            .setPositiveButton("Scarica") { _, _ ->
+                startOrExplain(Intent(Intent.ACTION_VIEW, Uri.parse(update.apkUrl)), "Nessun browser disponibile")
+            }
+            .setNegativeButton("Non ora", null)
+            .show()
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun refreshLists() {
         val policies = store.policies

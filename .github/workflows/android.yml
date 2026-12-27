@@ -9,9 +9,14 @@ on:
 permissions:
   contents: read
 
+env:
+  FIRMA_SHA1: 2f6a576981d4287699ac9c54420f4a06dbbb1ae9
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      firmato: ${{ steps.firma.outputs.firmato }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -20,18 +25,36 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Test di logica, lint e APK
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
-      - name: Impronta della firma
+      - name: Prepara la chiave di firma
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/firma.p12"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/firma.p12" >> "$GITHUB_ENV"
+          fi
+      - name: Test di logica, lint e APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: ./gradlew testDebugUnitTest lintDebug assembleRelease --stacktrace
+      - name: Controlla la firma
+        id: firma
+        run: |
+          rm -f "$RUNNER_TEMP/firma.p12"
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee firma.txt
+          SHA1=$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed -n 's/.*SHA-1 digest: //p' | head -1)
+          if [ "$SHA1" = "$FIRMA_SHA1" ]; then
+            echo "firmato=si" >> "$GITHUB_OUTPUT"
+          elif [ -n "$KEYSTORE_FILE" ]; then
+            echo "::error::La chiave nei secret non è quella prevista: chi ha già l'app non potrebbe aggiornarla."
+            exit 1
+          else
+            echo "::warning::Secret KEYSTORE_BASE64 e KEYSTORE_PASSWORD assenti: APK di prova, non pubblicato."
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            firma.txt
+          path: app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -71,7 +94,7 @@ jobs:
             app/build/outputs/connected_android_test_additional_output
 
   release:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.firmato == 'si'
     needs: [build, emulator]
     runs-on: ubuntu-latest
     permissions:
@@ -93,10 +116,10 @@ jobs:
             exit 0
           fi
           FILE="AssicurazioneFacile-$VERSION.apk"
-          mv "$(find apk -name app-debug.apk)" "$FILE"
-          SHA1=$(sed -n 's/.*SHA-1 digest: //p' "$(find apk -name firma.txt)" | head -1 | tr a-f A-F | sed 's/../&:/g; s/:$//')
+          mv "$(find apk -name app-release.apk)" "$FILE"
+          SHA1=$(echo "$FIRMA_SHA1" | tr a-f A-F | sed 's/../&:/g; s/:$//')
           {
-            echo "APK di prova, per Android 8 o successivi."
+            echo "Per Android 8 o successivi. Si installa sopra la versione precedente, dalla 1.3 in poi."
             echo
             echo "Per l'accesso Google crea un client OAuth Android con:"
             echo "- pacchetto: \`it.andrea.polizzalinear\`"

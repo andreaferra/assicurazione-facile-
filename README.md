@@ -9,6 +9,13 @@ A ogni push su `main` GitHub Actions esegue i test di logica, i test su un Andro
 Se tutto passa, l'APK della versione in `app/build.gradle.kts` viene pubblicato nelle Releases.
 In locale: `./gradlew testDebugUnitTest assembleDebug`.
 
+Per pubblicare un aggiornamento aumenta `versionCode` e `versionName` in `app/build.gradle.kts` e fai push su `main`.
+Nell'app "Cerca aggiornamenti" propone l'ultima release.
+
+Gli APK pubblicati sono firmati con una chiave stabile, che non sta nel repo ma nei secret di GitHub Actions
+`KEYSTORE_BASE64` e `KEYSTORE_PASSWORD`. Senza quei secret la pipeline compila ma non pubblica.
+Conserva una copia della chiave: se si perde, non si può più aggiornare l'app già installata.
+
 ## Configurazione Google (una volta sola)
 
 1. Su https://console.cloud.google.com crea un progetto.
@@ -19,7 +26,8 @@ In locale: `./gradlew testDebugUnitTest assembleDebug`.
    `./gradlew signingReport` (Windows: `gradlew.bat signingReport`)
 6. In "Credenziali > Crea credenziali > ID client OAuth" scegli **Android** e inserisci:
    - nome pacchetto: `it.andrea.polizzalinear`
-   - lo SHA-1 del punto 5
+   - per gli APK delle Releases: `2F:6A:57:69:81:D4:28:76:99:AC:9C:54:42:0F:4A:06:DB:BB:1A:E9`
+   - per le prove da Android Studio: un secondo client con lo SHA-1 del punto 5
 
 Non c'è nessuna chiave da copiare nel codice: Google riconosce l'app da pacchetto + SHA-1.
 Se compili su un altro PC lo SHA-1 cambia e va aggiunto un altro client.
