@@ -13,7 +13,8 @@ Per pubblicare un aggiornamento aumenta `versionCode` e `versionName` in `app/bu
 Nell'app "Cerca aggiornamenti" propone l'ultima release.
 
 Gli APK pubblicati sono firmati con una chiave stabile, che non sta nel repo. La pipeline prepara una bozza privata
-della release: l'APK va scaricato, firmato con `apksigner` e pubblicato. Se la chiave è nei secret di GitHub Actions
+della release: l'APK va scaricato, firmato con `apksigner` e caricato come `firmato.apk` sul branch temporaneo
+`apk-firmato`, creato da `main`. `pubblica.yml` controlla firma e contenuto, lo pubblica e cancella il branch. Se la chiave è nei secret di GitHub Actions
 (`KEYSTORE_BASE64` e `KEYSTORE_PASSWORD`) firma e pubblicazione sono automatiche.
 Conserva una copia della chiave: se si perde, non si può più aggiornare l'app già installata.
 

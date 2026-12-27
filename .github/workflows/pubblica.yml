@@ -1,0 +1,48 @@
+name: Pubblica APK firmato
+
+# Il branch temporaneo apk-firmato contiene firmato.apk: la bozza creata da android.yml, firmata con la chiave stabile.
+on:
+  push:
+    branches: [apk-firmato]
+
+permissions:
+  contents: write
+
+env:
+  FIRMA_SHA1: 2f6a576981d4287699ac9c54420f4a06dbbb1ae9
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controlla e pubblica
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          test "$(gh release view "v$VERSION" --json isDraft --jq .isDraft)" = true
+          gh release download "v$VERSION" -p "da-firmare-$VERSION.apk" -O bozza.apk
+
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          SHA1=$("$APKSIGNER" verify --print-certs firmato.apk | sed -n 's/.*certificate SHA-1 digest: //p')
+          test "$SHA1" = "$FIRMA_SHA1"
+
+          python3 - <<'PY'
+          import zipfile
+          def contenuto(nome):
+              with zipfile.ZipFile(nome) as z:
+                  voci = [(i.filename, i.CRC, i.file_size) for i in z.infolist()
+                          if not (i.filename.startswith("META-INF/") and i.filename.endswith((".SF", ".RSA", ".MF")))]
+                  return sorted(voci)
+          assert contenuto("bozza.apk") == contenuto("firmato.apk"), "APK diverso da quello testato"
+          PY
+
+          FILE="AssicurazioneFacile-$VERSION.apk"
+          mv firmato.apk "$FILE"
+          gh release upload "v$VERSION" "$FILE" --clobber
+          gh release delete-asset "v$VERSION" "da-firmare-$VERSION.apk" --yes
+          gh release edit "v$VERSION" --draft=false --latest
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/apk-firmato"
