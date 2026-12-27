@@ -74,12 +74,14 @@ class Store(context: Context) {
 
     private fun readEntries(policyId: String): List<JSONObject> = readList("letti-$policyId") { it }.orEmpty()
 
-    fun folderId(policyId: String, path: String): String? =
-        prefs.getString("cartella-$policyId", null)?.let { JSONObject(it) }
-            ?.takeIf { it.optString("percorso") == path }?.optString("id")
+    fun documentKeys(policyId: String): Set<String> = prefs.getStringSet("scaricati-$policyId", null).orEmpty()
 
-    fun saveFolderId(policyId: String, path: String, id: String) = prefs.edit()
-        .putString("cartella-$policyId", JSONObject().put("percorso", path).put("id", id).toString()).apply()
+    fun folder(policyId: String): DriveFolder? = prefs.getString("cartella-$policyId", null)?.let { JSONObject(it) }
+        ?.let { DriveFolder(it.optString("percorso"), it.optString("id")) }
+
+    fun saveFolder(policyId: String, folder: DriveFolder) = prefs.edit().putString(
+        "cartella-$policyId", JSONObject().put("percorso", folder.destination).put("id", folder.id).toString(),
+    ).apply()
 
     fun claim(policyId: String): Claim =
         prefs.getString("sinistro-$policyId", null)?.let { Claim.fromJson(JSONObject(it)) } ?: Claim()

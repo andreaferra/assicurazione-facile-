@@ -87,3 +87,6 @@ fun Context.startOrExplain(intent: Intent, problem: String) {
         Toast.makeText(this, problem, Toast.LENGTH_LONG).show()
     }
 }
+
+fun Context.dial(number: String) =
+    startOrExplain(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)), "Chiama il numero $number")

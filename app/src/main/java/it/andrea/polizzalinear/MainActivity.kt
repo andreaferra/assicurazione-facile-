@@ -3,9 +3,12 @@ package it.andrea.polizzalinear
 import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
@@ -19,9 +22,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 
-/** Elenco di polizze e comunicazioni. */
+/** Le polizze con i dati importanti, i documenti e le comunicazioni. */
 class MainActivity : ComponentActivity() {
 
     private lateinit var store: Store
@@ -29,11 +34,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var updateButton: Button
     private lateinit var status: TextView
     private lateinit var policyList: LinearLayout
-    private lateinit var messageList: LinearLayout
+    private lateinit var details: LinearLayout
 
     private val consent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode == RESULT_OK) sync(afterConsent = true)
-        else showOutcome("Autorizzazione annullata o rifiutata da Google. Controlla la configurazione OAuth nel README.")
+        else showOutcome("Autorizzazione annullata o rifiutata da Google. Se riappare, controlla il client OAuth su Google Cloud.")
     }
 
     private val notificationPermission =
@@ -55,27 +60,28 @@ class MainActivity : ComponentActivity() {
         refreshLists()
     }
 
-    private fun buildLayout() = with(scrollingColumn()) {
-        label("Le mie polizze", size = 24f, bold = true)
-        policyList = add(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }, bottomDp = 0)
+    private fun buildLayout() = with(screen("Le mie polizze", back = false)) {
+        policyList = column()
+
+        panel("Mail e documenti") {
+            status = note("").apply { setTextIsSelectable(true) }
+            syncButton = button("Controlla ora", ButtonStyle.PRIMARY) { sync() }
+            add(CheckBox(context).apply {
+                text = "Controlla automaticamente ogni ${SyncWorker.HOURS} ore"
+                textSize = 15f
+                isChecked = store.autoSync
+                setOnCheckedChangeListener { _, enabled ->
+                    store.autoSync = enabled
+                    SyncWorker.setEnabled(context, enabled)
+                }
+            }, bottomDp = 0)
+        }
+
+        details = column()
+
         button("Aggiungi polizza") { startActivity(Intent(context, PolicyActivity::class.java)) }
-
-        syncButton = button("Controlla ora") { sync() }
-        add(CheckBox(context).apply {
-            text = "Controlla automaticamente ogni ${SyncWorker.HOURS} ore"
-            isChecked = store.autoSync
-            setOnCheckedChangeListener { _, enabled ->
-                store.autoSync = enabled
-                SyncWorker.setEnabled(context, enabled)
-            }
-        })
-        status = label("", size = 14f).apply { setTextIsSelectable(true) }
-
-        label("Comunicazioni", size = 24f, bold = true)
-        messageList = add(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL })
-
-        label("Versione ${installedVersion()}", size = 14f, bottomDp = 0)
-        updateButton = button("Cerca aggiornamenti") { checkUpdates() }
+        updateButton = button("Cerca aggiornamenti", ButtonStyle.PLAIN, bottomDp = 0) { checkUpdates() }
+        note("Versione ${installedVersion()}", bottomDp = 0).gravity = Gravity.CENTER_HORIZONTAL
     }
 
     private fun installedVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
@@ -110,38 +116,121 @@ class MainActivity : ComponentActivity() {
     private fun refreshLists() {
         val policies = store.policies
         policyList.removeAllViews()
+        policies.forEach { policyList.showPolicy(it) }
+
+        details.removeAllViews()
         for (policy in policies) {
-            val details = listOf(
-                policy.company,
-                policy.number.withLabel("N. "),
-                policy.plate.withLabel("Targa "),
-                policy.endDate.withLabel("Scade il "),
-            ).filter { it.isNotEmpty() }.joinToString("\n")
-            policyList.card(policy.name, details.ifEmpty { "Tocca per completare i dati" }) {
-                startActivity(Intent(this, PolicyActivity::class.java).putExtra(PolicyActivity.EXTRA_ID, policy.id))
+            details.showDocuments(policy, if (policies.size > 1) "Documenti ${policy.name}" else "Documenti")
+        }
+        details.showCommunications(policies)
+    }
+
+    private fun LinearLayout.showPolicy(policy: Policy) {
+        val edit = { open(PolicyActivity::class.java, policy) }
+        panel(color = Palette.brand, onClick = edit) {
+            label(listOf(policy.name, policy.company).filter { it.isNotBlank() }.joinToString(" · "),
+                size = 14f, color = Palette.onBrandMuted, bottomDp = 2)
+            if (policy.vehicle.isNotBlank()) label(policy.vehicle, size = 24f, bold = true, color = Color.WHITE)
+            if (policy.plate.isNotBlank()) plate(policy.plate)
+            policy.expiry(LocalDate.now())?.let { expiry ->
+                when {
+                    expiry.expired -> chip(expiry.text, Palette.dangerSoft, Palette.danger)
+                    expiry.soon -> chip(expiry.text, Palette.amber, Palette.ink)
+                    else -> chip(expiry.text, Palette.brandSoft, Palette.brand)
+                }
             }
-            policyList.button("Sinistro ${policy.name}") {
-                startActivity(Intent(this, ClaimActivity::class.java).putExtra(PolicyActivity.EXTRA_ID, policy.id))
+            data("Numero polizza", policy.number, onBrand = true)
+            pair({ data("Scadenza", policy.endDate, onBrand = true) }, {
+                data("Premio annuo", policy.premium.let { if (it.isBlank() || '€' in it) it else "$it €" }, onBrand = true)
+            })
+            if (policy.holder.isNotBlank()) data("Intestatario", policy.holder, onBrand = true)
+            label("Vedi e modifica i dati", size = 14f, bold = true, color = Palette.onBrandMuted, bottomDp = 0)
+        }
+
+        if (store.readData(policy.id).newFor(policy).isNotEmpty()) {
+            panel("Dati letti dai PDF", Palette.amberSoft, onClick = edit) {
+                label("Controllali e inseriscili nella scheda con un tocco.", bottomDp = 0)
+            }
+        } else if (policy.missingData.isNotEmpty()) {
+            panel("Completa la scheda", Palette.amberSoft, onClick = edit) {
+                label("Mancano: ${policy.missingData.joinToString(", ")}. Servono per aprire un sinistro.", bottomDp = 0)
             }
         }
 
-        val messages = store.communications
-        messageList.removeAllViews()
-        if (messages.isEmpty()) messageList.label("Nessuna comunicazione letta finora.")
-        for (message in messages) {
-            val policyName = policies.find { it.id == message.policyId }?.name
-            val files = if (message.files.isEmpty()) null else "${message.files.size} allegati su Drive"
-            val details = listOfNotNull(formatDate(message.receivedAtMillis), policyName, files).joinToString(" · ")
-            messageList.card(message.subject, details) {
-                startActivity(Intent(this, MessageActivity::class.java).putExtra(MessageActivity.EXTRA_ID, message.id))
+        button("Ho avuto un incidente", ButtonStyle.DANGER, R.drawable.ic_attenzione) {
+            open(ClaimActivity::class.java, policy)
+        }
+        if (policy.phone.isNotBlank()) {
+            button("Soccorso stradale ${policy.phone}", icon = R.drawable.ic_telefono) { dial(policy.phone) }
+        }
+    }
+
+    private fun LinearLayout.showDocuments(policy: Policy, title: String) {
+        val documents = LocalFiles(context, policy.id).documents()
+        if (documents.isEmpty()) return
+        sectionTitle(title)
+        val rest = column()
+        fun show(files: List<File>) {
+            rest.removeAllViews()
+            files.forEach { rest.documentCard(policy.id, it) }
+        }
+        show(documents.take(SHORT_LIST))
+        if (documents.size > SHORT_LIST) {
+            lateinit var more: Button
+            more = button("Mostra tutti (${documents.size})", ButtonStyle.PLAIN) {
+                show(documents)
+                more.visibility = View.GONE
+            }
+        }
+        store.folder(policy.id)?.let { folder ->
+            button("Apri la cartella su Drive", icon = R.drawable.ic_cartella) {
+                val link = Uri.parse("https://drive.google.com/drive/folders/${folder.id}")
+                startOrExplain(Intent(Intent.ACTION_VIEW, link), "Nessuna app può aprire Drive")
             }
         }
     }
 
-    private fun String.withLabel(prefix: String) = if (isEmpty()) "" else prefix + this
+    private fun LinearLayout.showCommunications(policies: List<Policy>) {
+        sectionTitle("Comunicazioni")
+        val messages = store.communications
+        if (messages.isEmpty()) {
+            note("Qui trovi le mail della compagnia, con scadenze e importi in evidenza.")
+            return
+        }
+        val list = column()
+        fun show(items: List<Communication>) {
+            list.removeAllViews()
+            for (message in items) {
+                val policyName = policies.find { it.id == message.policyId }?.name?.takeIf { policies.size > 1 }
+                list.panel(bottomDp = 8, onClick = {
+                    startActivity(Intent(context, MessageActivity::class.java).putExtra(MessageActivity.EXTRA_ID, message.id))
+                }) {
+                    note(listOfNotNull(formatDate(message.receivedAtMillis), policyName).joinToString(" · "), bottomDp = 2)
+                    label(message.subject, size = 17f, bold = true, bottomDp = 4)
+                    MailText.highlights(message.text).firstOrNull()?.let { label(emphasized(it), size = 15f, bottomDp = 4) }
+                    if (message.files.isNotEmpty()) {
+                        val count = if (message.files.size == 1) "1 documento" else "${message.files.size} documenti"
+                        chip("$count su Drive", Palette.brandSoft, Palette.brand, bottomDp = 0)
+                    }
+                }
+            }
+        }
+        show(messages.take(SHORT_LIST))
+        if (messages.size > SHORT_LIST) {
+            lateinit var more: Button
+            more = button("Mostra tutte (${messages.size})", ButtonStyle.PLAIN) {
+                show(messages)
+                more.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun open(screen: Class<*>, policy: Policy) =
+        startActivity(Intent(this, screen).putExtra(PolicyActivity.EXTRA_ID, policy.id))
 
     private fun sync(afterConsent: Boolean = false) {
         syncButton.isEnabled = false
+        syncButton.alpha = 0.5f
         status.text = "Controllo in corso…"
         lifecycleScope.launch {
             try {
@@ -164,6 +253,11 @@ class MainActivity : ComponentActivity() {
         store.lastOutcome = text
         status.text = text
         syncButton.isEnabled = true
+        syncButton.alpha = 1f
         refreshLists()
+    }
+
+    private companion object {
+        const val SHORT_LIST = 3
     }
 }

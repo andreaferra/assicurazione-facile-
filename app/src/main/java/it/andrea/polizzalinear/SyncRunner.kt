@@ -27,9 +27,11 @@ private class PhoneArchive(context: Context, private val store: Store, private v
         store.addDocument(policyId, key, receivedAtMillis, PolicyReader.read(text.orEmpty()))
     }
 
-    override fun folderId(path: String) = store.folderId(policyId, path)
+    override fun keys() = store.documentKeys(policyId)
 
-    override fun saveFolderId(path: String, id: String) = store.saveFolderId(policyId, path, id)
+    override fun folder() = store.folder(policyId)
+
+    override fun saveFolder(folder: DriveFolder) = store.saveFolder(policyId, folder)
 }
 
 object SyncRunner {
@@ -38,7 +40,7 @@ object SyncRunner {
 
     /** L'accesso a tutto il Drive si chiede solo se una polizza usa cartelle già esistenti. */
     private fun scopes(context: Context): List<Scope> {
-        val drive = if (Store(context).policies.any { it.useExistingFolders }) "drive" else "drive.file"
+        val drive = if (Store(context).policies.any { it.needsFullDrive }) "drive" else "drive.file"
         return listOf("gmail.readonly", drive).map { Scope("https://www.googleapis.com/auth/$it") }
     }
 
@@ -89,8 +91,20 @@ object SyncRunner {
     }
 
     private fun describe(policy: Policy, result: PolicyResult): String {
-        val warning = if (result.documentMails == 0) " Nessuna mail corrisponde al filtro documenti." else ""
-        return "${policy.name}: ${result.copiedFiles} nuovi allegati copiati, " +
-            "${result.communications.size} nuove comunicazioni.$warning"
+        val parts = mutableListOf(
+            when (result.copiedFiles) {
+                0 -> "nessun nuovo documento"
+                1 -> "1 nuovo documento"
+                else -> "${result.copiedFiles} nuovi documenti"
+            },
+            when (result.communications.size) {
+                0 -> "nessuna nuova comunicazione"
+                1 -> "1 nuova comunicazione"
+                else -> "${result.communications.size} nuove comunicazioni"
+            },
+        )
+        if (result.movedFiles > 0) parts += "${result.movedFiles} documenti spostati nella nuova cartella"
+        if (result.documentMails == 0) parts += "nessuna mail corrisponde al filtro documenti"
+        return "${policy.name}: ${parts.joinToString(", ")}."
     }
 }

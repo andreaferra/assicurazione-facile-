@@ -70,4 +70,32 @@ class PolicyTest {
         assertFalse("Data" in claim.missing(Policy.DEFAULT))
         assertEquals(claim, Claim.fromJson(JSONObject(claim.toJson().toString())))
     }
+
+    @Test
+    fun `distingue link e percorsi di Drive`() {
+        fun policy(folder: String) = Policy("x", folderName = folder)
+        assertEquals("abcDEF_123-45", policy("https://drive.google.com/drive/u/0/folders/abcDEF_123-45?usp=drive_link").driveLinkId)
+        assertEquals("abcDEF_123-45", policy("drive.google.com/open?id=abcDEF_123-45").driveLinkId)
+        assertTrue(policy("https://drive.google.com/drive/folders/abcDEF_123-45").needsFullDrive)
+        assertTrue(policy("https://drive.google.com/file/d/abcDEF_123-45/view").let { it.isDriveLink && it.driveLinkId == null })
+        assertFalse(policy("Documenti/Auto").needsFullDrive)
+        assertEquals("Documenti/Auto", policy("Documenti/Auto").destination)
+    }
+
+    @Test
+    fun `scadenza e dati mancanti`() {
+        val today = java.time.LocalDate.of(2026, 12, 27)
+        fun text(date: String) = Policy("x", endDate = date).expiry(today)?.text
+        assertEquals("Scade tra 19 giorni", text("15/01/2027"))
+        assertEquals("Scade oggi", text("27/12/2026"))
+        assertEquals("Scaduta ieri", text("26/12/2026"))
+        assertEquals(null, text(""))
+        assertEquals(listOf("targa", "scadenza"), Policy("x", number = "1", holder = "A").missingData)
+    }
+
+    @Test
+    fun `trova date e importi`() {
+        val text = "Scade il 15/01/2027, premio € 1.412,50 o 300 euro. Tel. 051 7193456."
+        assertEquals(listOf("15/01/2027", "€ 1.412,50", "300 euro"), MailText.factRanges(text).map { text.substring(it) })
+    }
 }

@@ -51,65 +51,70 @@ class ClaimActivity : ComponentActivity() {
         super.onPause()
     }
 
-    private fun buildLayout() = with(scrollingColumn()) {
-        label("Sinistro · ${policy.name}", size = 24f, bold = true)
-
-        button("Emergenza: chiama il 112") { dial("112") }
-        callButton("Soccorso stradale", policy.phone)
-        callButton("Soccorso dall'estero", policy.abroadPhone)
-        callButton("Denuncia sinistri", policy.claimsPhone)
-
-        label("Cosa fare", size = 18f, bold = true, bottomDp = 4)
-        label(STEPS)
-
-        label("Dati da dare", size = 18f, bold = true, bottomDp = 4)
-        val data = listOf(
-            "Compagnia" to policy.company, "Polizza" to policy.number, "Targa" to policy.plate,
-            "Veicolo" to policy.vehicle, "Decorrenza" to policy.startDate, "Scadenza" to policy.endDate,
-            "Intestatario" to policy.holder, "Codice fiscale" to policy.taxCode, "Indirizzo" to policy.address,
-            "Telefono" to policy.holderPhone, "Patente" to policy.licence,
-        ).filter { it.second.isNotBlank() }.joinToString("\n") { "${it.first}: ${it.second}" }
-        label(data).setTextIsSelectable(true)
-        button("Copia i dati") {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Polizza", data))
+    private fun buildLayout() = with(screen("Sinistro")) {
+        button("Emergenza: chiama il 112", ButtonStyle.DANGER, R.drawable.ic_telefono) { dial("112") }
+        panel("Chiama la compagnia") {
+            callButton("Soccorso stradale", policy.phone)
+            callButton("Denuncia sinistri", policy.claimsPhone)
+            callButton("Soccorso dall'estero", policy.abroadPhone)
         }
 
-        label("Documenti", size = 18f, bold = true, bottomDp = 4)
-        val documents = files.documents()
-        if (documents.isEmpty()) label("Nessun documento ancora scaricato: tocca \"Controlla ora\" nella schermata iniziale.")
-        documents.forEach { file -> button(file.name) { LocalFiles.open(context, policy.id, file) } }
+        panel("Cosa fare", Palette.amberSoft) {
+            STEPS.forEachIndexed { index, step -> label("${index + 1}.  $step", bottomDp = 8) }
+        }
 
-        val claim = store.claim(policy.id)
-        var section = ""
-        for (field in ClaimField.entries) {
-            if (field.section != section) {
-                section = field.section
-                label(section, size = 18f, bold = true)
-                if (field == ClaimField.DATE) button("Usa data e ora di adesso") { useNow() }
+        panel("I tuoi dati") {
+            if (policy.plate.isNotBlank()) plate(policy.plate)
+            val rows = listOf(
+                "Numero polizza" to policy.number, "Compagnia" to policy.company, "Veicolo" to policy.vehicle,
+                "Scadenza" to policy.endDate, "Intestatario" to policy.holder, "Codice fiscale" to policy.taxCode,
+                "Indirizzo" to policy.address, "Telefono" to policy.holderPhone, "Patente" to policy.licence,
+            ).filter { it.second.isNotBlank() }
+            rows.forEach { (name, value) -> data(name, value, copy = true) }
+            note("Tocca un dato per copiarlo.")
+            button("Copia tutto") {
+                val text = (listOf("Targa" to policy.plate) + rows).joinToString("\n") { "${it.first}: ${it.second}" }
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Polizza", text))
             }
-            val input = field(field.label + if (field.needed) " *" else "", claim[field], field.hint, inputType(field))
-            input.doAfterTextChanged { updateMissing() }
-            fields[field] = input
         }
 
-        label("Foto", size = 18f, bold = true, bottomDp = 4)
-        label("Veicoli prima di spostarli, danni, targhe e modulo CAI firmato.", size = 14f)
-        photoList = add(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }, bottomDp = 0)
-        button("Scatta foto") { takePhoto() }
+        sectionTitle("Documenti")
+        val documents = files.documents()
+        if (documents.isEmpty()) note("Nessun documento ancora scaricato: tocca \"Controlla ora\" nella schermata iniziale.")
+        documents.forEach { documentCard(policy.id, it) }
 
-        label("Denuncia", size = 18f, bold = true, bottomDp = 4)
-        missing = label("", size = 14f)
-        button("Prepara email di denuncia") { prepareEmail() }
-        label("L'email si apre nella tua app di posta: la controlli e la invii tu.", size = 14f)
-        button("Inizia un nuovo sinistro") { confirmReset() }
+        sectionTitle("Scheda dell'incidente")
+        note("Si salva da sola. I campi con * servono per la denuncia.")
+        val claim = store.claim(policy.id)
+        for ((section, sectionFields) in ClaimField.entries.groupBy { it.section }) {
+            panel(section) {
+                if (ClaimField.DATE in sectionFields) button("Usa data e ora di adesso") { useNow() }
+                for (field in sectionFields) {
+                    val name = field.label + if (field.needed) " *" else ""
+                    val input = field(name, claim[field], field.hint, inputType(field))
+                    input.doAfterTextChanged { updateMissing() }
+                    fields[field] = input
+                }
+            }
+        }
+
+        panel("Foto") {
+            note("Veicoli prima di spostarli, danni, targhe e modulo CAI firmato.")
+            photoList = column()
+            button("Scatta foto") { takePhoto() }
+        }
+
+        panel("Denuncia") {
+            missing = label("")
+            button("Prepara email di denuncia", ButtonStyle.PRIMARY, R.drawable.ic_mail) { prepareEmail() }
+            note("L'email si apre nella tua app di posta: la controlli e la invii tu.", bottomDp = 0)
+        }
+        button("Inizia un nuovo sinistro", ButtonStyle.PLAIN) { confirmReset() }
     }
 
     private fun LinearLayout.callButton(name: String, number: String) {
-        if (number.isNotBlank()) button("$name: $number") { dial(number) }
+        if (number.isNotBlank()) button("$name\n$number", icon = R.drawable.ic_telefono) { dial(number) }
     }
-
-    private fun dial(number: String) =
-        startOrExplain(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)), "Chiama il numero $number")
 
     private fun inputType(field: ClaimField): Int = when (field) {
         ClaimField.DATE -> InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_DATE
@@ -184,12 +189,14 @@ class ClaimActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val STEPS = "1. Metti in sicurezza le persone. Se ci sono feriti chiama il 112.\n" +
-            "2. Fotografa la scena prima di spostare i veicoli.\n" +
-            "3. Compila il modulo CAI con l'altro conducente, firmatelo e fotografalo.\n" +
-            "4. Annota nome e telefono dei testimoni.\n" +
-            "5. Se l'auto non può ripartire chiama prima il soccorso della compagnia.\n" +
-            "6. Denuncia il sinistro subito, al massimo entro 3 giorni.\n" +
-            "7. Per furto o rapina fai anche denuncia alle autorità e tienine una copia."
+        val STEPS = listOf(
+            "Metti in sicurezza le persone. Se ci sono feriti chiama il 112.",
+            "Fotografa la scena prima di spostare i veicoli.",
+            "Compila il modulo CAI con l'altro conducente, firmatelo e fotografalo.",
+            "Annota nome e telefono dei testimoni.",
+            "Se l'auto non può ripartire chiama prima il soccorso della compagnia.",
+            "Denuncia il sinistro subito, al massimo entro 3 giorni.",
+            "Per furto o rapina fai anche denuncia alle autorità e tienine una copia.",
+        )
     }
 }

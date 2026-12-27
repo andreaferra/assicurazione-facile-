@@ -130,7 +130,8 @@ class GoogleApi(
     // ---------- Drive ----------
 
     fun folderAvailable(id: String): Boolean = try {
-        !getJson("$driveBase/drive/v3/files/$id?fields=trashed").optBoolean("trashed")
+        val folder = getJson("$driveBase/drive/v3/files/$id?fields=mimeType,trashed")
+        folder.optString("mimeType") == FOLDER_TYPE && !folder.optBoolean("trashed")
     } catch (e: HttpException) {
         if (e.code != 404) throw e
         false
@@ -156,13 +157,29 @@ class GoogleApi(
     }
 
     /** Controlla anche il cestino, così un file che hai cestinato non viene ricopiato. */
-    fun alreadyCopied(key: String): Boolean =
-        findFileId("appProperties has { key='gmailKey' and value='$key' }") != null
+    fun alreadyCopied(key: String): Boolean = findFile(copyOf(key)) != null
 
-    private fun findFileId(query: String): String? {
-        val files = getJson("$driveBase/drive/v3/files?pageSize=1&fields=files(id)&q=${enc(query)}")
+    /** Sposta la copia di un allegato, se esiste e non è già nella cartella giusta. */
+    fun moveCopy(key: String, folderId: String): Boolean {
+        val file = findFile("${copyOf(key)} and trashed=false") ?: return false
+        val parents = file.optJSONArray("parents")?.let { array -> List(array.length()) { array.getString(it) } }.orEmpty()
+        if (folderId in parents) return false
+        val remove = if (parents.isEmpty()) "" else "&removeParents=${enc(parents.joinToString(","))}"
+        request(
+            "POST", "$driveBase/drive/v3/files/${file.getString("id")}?fields=id&addParents=${enc(folderId)}$remove",
+            "application/json; charset=UTF-8", "{}".toByteArray(), override = "PATCH",
+        )
+        return true
+    }
+
+    private fun copyOf(key: String) = "appProperties has { key='gmailKey' and value='$key' }"
+
+    private fun findFileId(query: String): String? = findFile(query)?.getString("id")
+
+    private fun findFile(query: String): JSONObject? {
+        val files = getJson("$driveBase/drive/v3/files?pageSize=1&fields=files(id,parents)&q=${enc(query)}")
             .optJSONArray("files")
-        return if (files == null || files.length() == 0) null else files.getJSONObject(0).getString("id")
+        return if (files == null || files.length() == 0) null else files.getJSONObject(0)
     }
 
     fun upload(folderId: String, name: String, attachment: Attachment, content: ByteArray) {
@@ -186,13 +203,21 @@ class GoogleApi(
 
     private fun getJson(url: String) = JSONObject(request("GET", url))
 
-    private fun request(method: String, url: String, contentType: String? = null, body: ByteArray? = null): String {
+    /** HttpURLConnection non offre PATCH ovunque: Google accetta POST con il metodo vero in un'intestazione. */
+    private fun request(
+        method: String,
+        url: String,
+        contentType: String? = null,
+        body: ByteArray? = null,
+        override: String? = null,
+    ): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
             connection.connectTimeout = 20_000
             connection.readTimeout = 60_000
             connection.setRequestProperty("Authorization", "Bearer $token")
+            if (override != null) connection.setRequestProperty("X-HTTP-Method-Override", override)
             if (body != null) {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", contentType)

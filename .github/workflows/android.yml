@@ -115,6 +115,10 @@ jobs:
         with:
           name: apk
           path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulatore
+          path: emulatore
       - name: Pubblica la versione se è nuova
         run: |
           VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
@@ -140,3 +144,8 @@ jobs:
             echo "- SHA-1: \`$SHA1\`"
           } > note.md
           gh release create "v$VERSION" "$FILE" --target "$GITHUB_SHA" "$STATO" --title "Versione $VERSION" --notes-file note.md
+          # Nella bozza ci sono anche le schermate dei test (dati finti), per controllare la grafica prima di pubblicare.
+          if [ "$FIRMATO" != si ]; then
+            find emulatore -name '*.png' -path '*additional*' -exec zip -qj schermate.zip {} +
+            gh release upload "v$VERSION" schermate.zip
+          fi

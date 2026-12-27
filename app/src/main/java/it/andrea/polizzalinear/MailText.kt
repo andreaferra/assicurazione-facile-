@@ -58,6 +58,14 @@ object MailText {
         .replace(Regex("\n{3,}"), "\n\n")
         .trim()
 
+    private val facts = Regex(
+        "\\b\\d{1,2}[/.]\\d{1,2}[/.]\\d{4}\\b|(?:€|\\beuro)\\s?\\d[\\d.]*(?:,\\d{2})?|\\b\\d[\\d.]*(?:,\\d{2})?\\s?(?:€|euro\\b)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Posizioni di date e importi, da mettere in risalto. */
+    fun factRanges(text: String): List<IntRange> = facts.findAll(text).map { it.range }.toList()
+
     /** Al massimo tre frasi con scadenze, date, importi e simili. */
     fun highlights(text: String): List<String> =
         text.split(Regex("\n+|(?<=[.!?])\\s+(?=\\p{Lu})"))

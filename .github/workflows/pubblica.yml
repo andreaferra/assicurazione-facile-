@@ -44,5 +44,6 @@ jobs:
           mv firmato.apk "$FILE"
           gh release upload "v$VERSION" "$FILE" --clobber
           gh release delete-asset "v$VERSION" "da-firmare-$VERSION.apk" --yes
+          gh release delete-asset "v$VERSION" schermate.zip --yes || true
           gh release edit "v$VERSION" --draft=false --latest
           gh api -X DELETE "repos/$GH_REPO/git/refs/heads/apk-firmato"

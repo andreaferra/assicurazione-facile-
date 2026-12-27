@@ -2,6 +2,10 @@ package it.andrea.polizzalinear
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
 
 /** Dati della polizza e filtri usati per cercarne le mail. */
 data class Policy(
@@ -43,6 +47,33 @@ data class Policy(
     /** Tutte le mail recenti del mittente, qualunque sia l'oggetto. */
     val communicationsQuery: String
         get() = "${anyOf(sender, "from:")} newer_than:30d"
+
+    /** Id della cartella, se al posto del percorso c'è il link copiato da Drive. */
+    val driveLinkId: String?
+        get() = if (!isDriveLink) null else Regex("(?:/folders/|[?&]id=)([A-Za-z0-9_-]{10,})").find(folderName)?.groupValues?.get(1)
+
+    val isDriveLink: Boolean
+        get() = "://" in folderName || folderName.contains("drive.google.com", ignoreCase = true)
+
+    /** Una cartella non creata dall'app si raggiunge solo con l'accesso a tutto il Drive. */
+    val needsFullDrive: Boolean
+        get() = useExistingFolders || isDriveLink
+
+    /** Cambia quando l'utente sceglie un'altra destinazione. */
+    val destination: String
+        get() = driveLinkId?.let { "id:$it" }
+            ?: (drivePath.joinToString("/") + if (useExistingFolders) "|esistenti" else "")
+
+    fun expiry(today: LocalDate): Expiry? = try {
+        Expiry(ChronoUnit.DAYS.between(today, LocalDate.parse(endDate, DateTimeFormatter.ofPattern("dd/MM/yyyy"))))
+    } catch (e: DateTimeParseException) {
+        null
+    }
+
+    /** Dati indispensabili ancora da compilare. */
+    val missingData: List<String>
+        get() = listOf("numero polizza" to number, "targa" to plate, "scadenza" to endDate, "intestatario" to holder)
+            .filter { it.second.isBlank() }.map { it.first }
 
     /** Cartelle su Drive, dalla più esterna: "Documenti/Auto" diventa [Documenti, Auto]. */
     val drivePath: List<String>
@@ -141,6 +172,19 @@ data class Policy(
             return if (parts.size > 1) parts.joinToString(" ", "{", "}") else parts.firstOrNull().orEmpty()
         }
     }
+}
+
+data class Expiry(val days: Long) {
+    val expired: Boolean get() = days < 0
+    val soon: Boolean get() = days in 0..30
+    val text: String
+        get() = when {
+            days < -1 -> "Scaduta da ${-days} giorni"
+            days == -1L -> "Scaduta ieri"
+            days == 0L -> "Scade oggi"
+            days == 1L -> "Scade domani"
+            else -> "Scade tra $days giorni"
+        }
 }
 
 /** Mail della compagnia letta dall'app. */

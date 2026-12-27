@@ -61,19 +61,19 @@ class AppTest {
 
         ActivityScenario.launch(MainActivity::class.java).use {
             screenshot("1-elenco")
-            onView(withText("Auto")).perform(scrollTo(), click())
+            onView(withText("Vedi e modifica i dati")).perform(scrollTo(), click())
             onView(withText("Letti dai PDF, da controllare")).perform(scrollTo())
             screenshot("2-dati-letti")
             onView(withText("Inserisci nei campi")).perform(scrollTo(), click())
             field("Scadenza", "15-01")
-            onView(withText("Salva")).perform(scrollTo(), click())
+            onView(withText("Salva")).perform(click())
             onView(withContentDescription("Scadenza")).check(matches(hasErrorText("Usa il formato gg/mm/aaaa")))
             field("Scadenza", "15/01/2027")
-            field("Percorso", "Documenti/Auto")
+            field("Link o percorso", "Documenti/Auto")
             onView(withText(containsString("Il mio Drive/Documenti/Auto"))).perform(scrollTo())
             screenshot("3-polizza")
-            onView(withText("Salva")).perform(scrollTo(), click())
-            onView(withText(containsString("Targa AB123CD"))).perform(scrollTo())
+            onView(withText("Salva")).perform(click())
+            onView(withContentDescription("Targa AB123CD")).perform(scrollTo())
         }
         val saved = store.policies.single()
         assertEquals("AB123CD", saved.plate)
@@ -85,13 +85,38 @@ class AppTest {
     }
 
     @Test
+    fun mostraIDatiImportanti() {
+        store.savePolicy(Policy.DEFAULT.copy(
+            number = "1234567890", plate = "AB123CD", holder = "Mario Rossi", vehicle = "BYD Dolphin Surf", premium = "412,50",
+            endDate = java.time.LocalDate.now().plusDays(19).format(dateFormat),
+        ))
+        for (day in 10..14) files.saveDocument("2026-01-$day Documentazione polizza_$day.pdf", samplePdf())
+        val now = System.currentTimeMillis()
+        store.saveResult(Policy.DEFAULT_ID, PolicyResult(1, listOf(
+            Communication("a", Policy.DEFAULT_ID, "La tua documentazione polizza auto", now,
+                "Gentile cliente,\nLa tua polizza scade il 15/01/2027. Il premio di rinnovo è 412,50 €.", listOf("a.pdf")),
+            Communication("b", Policy.DEFAULT_ID, "Avviso di pagamento", now - 86_400_000, "Paga entro il 10/01/2027.", emptyList()),
+        ), emptyList(), setOf("a", "b")))
+        ActivityScenario.launch(MainActivity::class.java).use {
+            onView(withText("Scade tra 19 giorni")).perform(scrollTo())
+            onView(withText("1234567890")).perform(scrollTo())
+            screenshot("7-iniziale")
+            onView(withText("Mostra tutti (5)")).perform(scrollTo())
+            screenshot("8-documenti")
+            onView(withText("Avviso di pagamento")).perform(scrollTo())
+            screenshot("9-comunicazioni")
+        }
+    }
+
+    @Test
     fun conservaIlSinistro() {
         store.savePolicy(Policy.DEFAULT.copy(number = "1234567890", plate = "AB123CD", holder = "Rossi Mario"))
         files.saveDocument("2026-01-10 polizza.pdf", samplePdf())
         val intent = Intent(context, ClaimActivity::class.java).putExtra(PolicyActivity.EXTRA_ID, Policy.DEFAULT_ID)
         ActivityScenario.launch<ClaimActivity>(intent).use {
             screenshot("4-sinistro")
-            onView(withText("2026-01-10 polizza.pdf")).perform(scrollTo())
+            onView(withText("polizza.pdf")).perform(scrollTo())
+            screenshot("4b-dati")
             onView(withText("Usa data e ora di adesso")).perform(scrollTo(), click())
             field("Luogo *", "Via Roma 1, Monza")
             onView(withText(containsString("Mancano:"))).perform(scrollTo())
@@ -126,7 +151,7 @@ class AppTest {
 
         val intent = Intent(context, MessageActivity::class.java).putExtra(MessageActivity.EXTRA_ID, "m1")
         ActivityScenario.launch<MessageActivity>(intent).use {
-            onView(withText("• La polizza scade il 15/01/2027.")).perform(scrollTo())
+            onView(withText("In evidenza")).perform(scrollTo())
             screenshot("6-comunicazione")
         }
         assertTrue("m1" in store.seenMessages(Policy.DEFAULT_ID))

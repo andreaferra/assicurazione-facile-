@@ -3,6 +3,7 @@ package it.andrea.polizzalinear
 import android.app.AlertDialog
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -72,60 +73,62 @@ class PolicyActivity : ComponentActivity() {
         val multiline = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
             InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
 
-        with(scrollingColumn()) {
-            label(if (isNew) "Nuova polizza" else "Polizza", size = 24f, bold = true)
-
+        with(screen(if (isNew) "Nuova polizza" else "Dati della polizza") { button("Salva", ButtonStyle.PRIMARY, bottomDp = 0) { save() } }) {
             showReadData(policy)
 
-            label("Dati", size = 18f, bold = true)
-            name = field("Nome", policy.name, "es. Auto di famiglia")
-            company = field("Compagnia", policy.company, type = words)
-            number = field("Numero polizza", policy.number, type = capitals)
-            plate = field("Targa", policy.plate, "AB123CD", capitals)
-            vehicle = field("Veicolo", policy.vehicle, type = words)
-            holder = field("Intestatario", policy.holder, type = words)
-            taxCode = field("Codice fiscale", policy.taxCode, type = capitals)
-            address = field("Indirizzo", policy.address, type = words)
-            holderPhone = field("Telefono intestatario", policy.holderPhone, type = InputType.TYPE_CLASS_PHONE)
-            licence = field("Patente (numero e scadenza)", policy.licence, type = capitals)
-            startDate = field("Decorrenza", policy.startDate, "gg/mm/aaaa", date)
-            endDate = field("Scadenza", policy.endDate, "gg/mm/aaaa", date)
-            premium = field("Premio annuo (€)", policy.premium, type = InputType.TYPE_CLASS_TEXT)
-            notes = field("Note", policy.notes, type = multiline)
-
-            label("Contatti per il sinistro", size = 18f, bold = true)
-            phone = field("Soccorso stradale", policy.phone, type = InputType.TYPE_CLASS_PHONE)
-            abroadPhone = field("Soccorso dall'estero", policy.abroadPhone, type = InputType.TYPE_CLASS_PHONE)
-            claimsPhone = field("Denuncia sinistri", policy.claimsPhone, type = InputType.TYPE_CLASS_PHONE)
-            claimsEmail = field("Email sinistri", policy.claimsEmail,
-                type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-
-            label("Filtro mail", size = 18f, bold = true)
-            label("Per indicare più valori separali con una virgola.", size = 14f)
-            sender = field("Mittente (dominio o indirizzo)", policy.sender, "linear.it",
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-            subject = field("L'oggetto contiene", policy.subject, "vuoto = qualsiasi oggetto")
-            onlyWithIdentifiers = add(CheckBox(context).apply {
-                text = "Solo mail che citano numero polizza o targa"
-                isChecked = policy.onlyWithIdentifiers
-                setOnCheckedChangeListener { _, _ -> updatePreview() }
-            })
-            preview = label("", size = 14f).apply { setTextIsSelectable(true) }
-
-            label("Avvisi", size = 18f, bold = true)
-            alertWords = field("Avvisami solo se la mail contiene", policy.alertWords, "vuoto = ogni comunicazione")
-
-            label("Cartella su Drive", size = 18f, bold = true)
-            folderName = field("Percorso", policy.folderName, "Documenti/Assicurazioni/Auto")
-            useExistingFolders = add(CheckBox(context).apply {
-                text = "Usa le cartelle che ho già su Drive"
-                isChecked = policy.useExistingFolders
-                setOnCheckedChangeListener { _, _ -> updatePreview() }
-            })
-            pathPreview = label("", size = 14f)
-
-            button("Salva") { save() }
-            if (!isNew) button("Elimina polizza") { confirmDelete() }
+            panel("Polizza") {
+                name = field("Nome", policy.name, "es. Auto di famiglia")
+                company = field("Compagnia", policy.company, type = words)
+                number = field("Numero polizza", policy.number, type = capitals)
+                pair(
+                    { startDate = field("Decorrenza", policy.startDate, "gg/mm/aaaa", date) },
+                    { endDate = field("Scadenza", policy.endDate, "gg/mm/aaaa", date) },
+                )
+                premium = field("Premio annuo (€)", policy.premium, type = InputType.TYPE_CLASS_TEXT)
+            }
+            panel("Veicolo") {
+                plate = field("Targa", policy.plate, "AB123CD", capitals)
+                vehicle = field("Veicolo", policy.vehicle, "Marca e modello", words)
+            }
+            panel("Intestatario") {
+                holder = field("Intestatario", policy.holder, "Nome e cognome", words)
+                taxCode = field("Codice fiscale", policy.taxCode, type = capitals)
+                address = field("Indirizzo", policy.address, type = words)
+                holderPhone = field("Telefono intestatario", policy.holderPhone, type = InputType.TYPE_CLASS_PHONE)
+                licence = field("Patente (numero e scadenza)", policy.licence, type = capitals)
+            }
+            panel("Contatti per il sinistro") {
+                phone = field("Soccorso stradale", policy.phone, type = InputType.TYPE_CLASS_PHONE)
+                abroadPhone = field("Soccorso dall'estero", policy.abroadPhone, type = InputType.TYPE_CLASS_PHONE)
+                claimsPhone = field("Denuncia sinistri", policy.claimsPhone, type = InputType.TYPE_CLASS_PHONE)
+                claimsEmail = field("Email sinistri", policy.claimsEmail,
+                    type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            }
+            panel("Cartella su Drive") {
+                note("Incolla il link della cartella oppure scrivi un percorso.")
+                folderName = field("Link o percorso", policy.folderName, "Documenti/Assicurazioni/Auto")
+                useExistingFolders = add(CheckBox(context).apply {
+                    text = "Usa le cartelle che ho già su Drive"
+                    isChecked = policy.useExistingFolders
+                    setOnCheckedChangeListener { _, _ -> updatePreview() }
+                })
+                pathPreview = note("", bottomDp = 0)
+            }
+            panel("Ricerca nelle mail") {
+                note("Per indicare più valori separali con una virgola.")
+                sender = field("Mittente (dominio o indirizzo)", policy.sender, "linear.it",
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+                subject = field("L'oggetto contiene", policy.subject, "vuoto = qualsiasi oggetto")
+                onlyWithIdentifiers = add(CheckBox(context).apply {
+                    text = "Solo mail che citano numero polizza o targa"
+                    isChecked = policy.onlyWithIdentifiers
+                    setOnCheckedChangeListener { _, _ -> updatePreview() }
+                })
+                preview = note("").apply { setTextIsSelectable(true) }
+                alertWords = field("Avvisami solo se la mail contiene", policy.alertWords, "vuoto = ogni comunicazione")
+            }
+            panel("Note") { notes = field("Note", policy.notes, type = multiline) }
+            if (!isNew) button("Elimina polizza", ButtonStyle.PLAIN) { confirmDelete() }
         }
         listOf(sender, subject, number, plate, name, company, folderName).forEach { it.doAfterTextChanged { updatePreview() } }
     }
@@ -134,16 +137,17 @@ class PolicyActivity : ComponentActivity() {
     private fun LinearLayout.showReadData(policy: Policy) {
         val data = store.readData(policy.id).newFor(policy)
         if (data.isEmpty()) return
-        label("Letti dai PDF, da controllare", size = 18f, bold = true, bottomDp = 4)
-        label(data.entries.joinToString("\n") { "${it.key}: ${it.value}" }).setTextIsSelectable(true)
-        button("Inserisci nei campi") {
-            val targets = mapOf(
-                PolicyData.NUMBER to number, PolicyData.PLATE to plate, PolicyData.VEHICLE to vehicle,
-                PolicyData.HOLDER to holder, PolicyData.TAX_CODE to taxCode, PolicyData.START to startDate,
-                PolicyData.END to endDate, PolicyData.PREMIUM to premium,
-            )
-            data.forEach { (key, value) -> targets[key]?.setText(value) }
-            Toast.makeText(context, "Controlla i campi e tocca Salva", Toast.LENGTH_LONG).show()
+        panel("Letti dai PDF, da controllare", Palette.amberSoft) {
+            data.forEach { (name, value) -> data(name, value) }
+            button("Inserisci nei campi", ButtonStyle.PRIMARY) {
+                val targets = mapOf(
+                    PolicyData.NUMBER to number, PolicyData.PLATE to plate, PolicyData.VEHICLE to vehicle,
+                    PolicyData.HOLDER to holder, PolicyData.TAX_CODE to taxCode, PolicyData.START to startDate,
+                    PolicyData.END to endDate, PolicyData.PREMIUM to premium,
+                )
+                data.forEach { (key, value) -> targets[key]?.setText(value) }
+                Toast.makeText(context, "Controlla i campi e tocca Salva", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -180,12 +184,18 @@ class PolicyActivity : ComponentActivity() {
     private fun updatePreview() {
         val policy = currentPolicy()
         preview.text = "Ricerca Gmail per i documenti:\n${policy.documentsQuery}"
-        val access = if (policy.useExistingFolders) {
-            "Google chiederà l'accesso a tutto il tuo Drive: serve per trovare le cartelle esistenti."
-        } else {
-            "L'app vede solo le cartelle create da lei: se ne hai già una con lo stesso nome, ne crea un'altra."
+        useExistingFolders.visibility = if (policy.isDriveLink) View.GONE else View.VISIBLE
+        val fullAccess = "Al prossimo controllo Google chiederà l'accesso a tutto il tuo Drive: serve per usare una cartella " +
+            "che non ha creato l'app."
+        pathPreview.text = when {
+            policy.isDriveLink && policy.driveLinkId == null ->
+                "Questo link non porta a una cartella. Su Drive apri la cartella e copia il suo link."
+            policy.isDriveLink -> "I documenti vanno nella cartella del link, anche quelli già copiati.\n\n$fullAccess"
+            else -> "I documenti vanno in:\nIl mio Drive/${policy.drivePath.joinToString("/")}\n" +
+                "Se cambi cartella, si spostano anche quelli già copiati.\n\n" +
+                if (policy.useExistingFolders) fullAccess
+                else "L'app vede solo le cartelle create da lei: se ne hai già una con lo stesso nome, ne crea un'altra."
         }
-        pathPreview.text = "I nuovi documenti vanno in:\nIl mio Drive/${policy.drivePath.joinToString("/")}\n\n$access"
     }
 
     private fun save() {
@@ -198,6 +208,7 @@ class PolicyActivity : ComponentActivity() {
             Policy.terms(policy.sender).isEmpty() -> sender to "Il mittente è obbligatorio"
             policy.onlyWithIdentifiers && Policy.terms("${policy.number},${policy.plate}").isEmpty() ->
                 number to "Inserisci numero polizza o targa, oppure togli la spunta dal filtro"
+            policy.isDriveLink && policy.driveLinkId == null -> folderName to "Serve il link di una cartella"
             else -> null
         }
         if (problem != null) {

@@ -17,16 +17,18 @@ class PolicySyncTest {
     private val server = MockWebServer()
     private val driveKeys = mutableSetOf<String>()
     private val folders = mutableListOf<String>()
-    private var savedFolder: Pair<String, String>? = null
+    private var savedFolder: DriveFolder? = null
+    private val moves = mutableListOf<String>()
     private val archived = mutableListOf<String>()
     private val archive = object : DocumentArchive {
         override fun contains(key: String) = key in archived
         override fun add(key: String, name: String, receivedAtMillis: Long, content: ByteArray) {
             archived += key
         }
-        override fun folderId(path: String) = savedFolder?.takeIf { it.first == path }?.second
-        override fun saveFolderId(path: String, id: String) {
-            savedFolder = path to id
+        override fun keys() = archived.toSet()
+        override fun folder() = savedFolder
+        override fun saveFolder(folder: DriveFolder) {
+            savedFolder = folder
         }
     }
     private lateinit var sync: PolicySync
@@ -75,16 +77,22 @@ class PolicySyncTest {
                         driveKeys += Regex("\"gmailKey\":\"([^\"]+)").find(request.body.readUtf8())!!.groupValues[1]
                         """{"id":"file"}"""
                     }
+                    request.getHeader("X-HTTP-Method-Override") == "PATCH" -> {
+                        val url = request.requestUrl!!
+                        moves += "${url.queryParameter("removeParents")}>${url.queryParameter("addParents")}"
+                        """{"id":"file"}"""
+                    }
                     request.method == "POST" -> {
                         val json = org.json.JSONObject(request.body.readUtf8())
                         folders += json.getJSONArray("parents").getString(0) + ">" + json.getString("name")
                         """{"id":"cartella${folders.size}"}"""
                     }
-                    path.endsWith("/files/cestinata") -> """{"trashed":true}"""
-                    "/files/" in path -> """{"trashed":false}"""
+                    path.endsWith("/files/cestinata") -> """{"trashed":true,"mimeType":"application/vnd.google-apps.folder"}"""
+                    path.endsWith("/files/documento0") -> """{"trashed":false,"mimeType":"application/pdf"}"""
+                    "/files/" in path -> """{"trashed":false,"mimeType":"application/vnd.google-apps.folder"}"""
                     query == "name='L\\'auto' and mimeType='application/vnd.google-apps.folder' and 'root' in parents and trashed=false" ->
                         """{"files":[{"id":"esistente"}]}"""
-                    else -> if (driveKeys.any { "value='$it'" in query }) """{"files":[{"id":"file"}]}""" else """{"files":[]}"""
+                    else -> if (driveKeys.any { "value='$it'" in query }) """{"files":[{"id":"file","parents":["vecchia"]}]}""" else """{"files":[]}"""
                 }
                 return MockResponse().setBody(body)
             }
@@ -122,16 +130,36 @@ class PolicySyncTest {
     fun `segue il percorso su Drive e crea solo le cartelle mancanti`() {
         sync.run(Policy.DEFAULT.copy(folderName = "Il mio Drive/ L'auto //Polizze/2026"), emptySet())
         assertEquals(listOf("esistente>Polizze", "cartella1>2026"), folders)
-        assertEquals("L'auto/Polizze/2026" to "cartella2", savedFolder)
+        assertEquals(DriveFolder("L'auto/Polizze/2026", "cartella2"), savedFolder)
+    }
+
+    @Test
+    fun `con un link usa quella cartella e ci sposta i documenti già copiati`() {
+        sync.run(Policy.DEFAULT, emptySet())
+        folders.clear()
+        val linked = Policy.DEFAULT.copy(folderName = "https://drive.google.com/drive/folders/abcdefghij123?usp=sharing")
+        val result = sync.run(linked, emptySet())
+        assertEquals(2, result.movedFiles)
+        assertEquals(listOf("vecchia>abcdefghij123", "vecchia>abcdefghij123"), moves)
+        assertEquals(DriveFolder("id:abcdefghij123", "abcdefghij123"), savedFolder)
+        assertTrue(folders.isEmpty())
+        assertEquals(0, sync.run(linked, emptySet()).movedFiles)
+    }
+
+    @Test
+    fun `un link che non è una cartella viene rifiutato`() {
+        val linked = Policy.DEFAULT.copy(folderName = "https://drive.google.com/open?id=documento0")
+        assertThrows(IllegalStateException::class.java) { sync.run(linked, emptySet()) }
+        assertTrue(folders.isEmpty() && driveKeys.isEmpty())
     }
 
     @Test
     fun `riusa la cartella nota e la ricrea se cestinata`() {
-        savedFolder = "Assicurazione auto Linear" to "nota"
+        savedFolder = DriveFolder("Assicurazione auto Linear", "nota")
         sync.run(Policy.DEFAULT, emptySet())
         assertTrue(folders.isEmpty())
         driveKeys.clear()
-        savedFolder = "Assicurazione auto Linear" to "cestinata"
+        savedFolder = DriveFolder("Assicurazione auto Linear", "cestinata")
         sync.run(Policy.DEFAULT, emptySet())
         assertEquals(1, folders.size)
     }

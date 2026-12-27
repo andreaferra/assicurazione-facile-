@@ -12,6 +12,8 @@ data class PolicyResult(
     val otherFiles: List<String>,
     /** Mail recenti già valutate, da non rileggere la prossima volta. */
     val seen: Set<String>,
+    /** Documenti già su Drive spostati nella nuova cartella. */
+    val movedFiles: Int = 0,
 ) {
     val copiedFiles: Int get() = otherFiles.size + communications.sumOf { it.files.size }
 }
@@ -21,10 +23,15 @@ interface DocumentArchive {
     fun contains(key: String): Boolean
     fun add(key: String, name: String, receivedAtMillis: Long, content: ByteArray)
 
-    /** Cartella Drive già usata per questo percorso: resta valida anche se rinominata o spostata. */
-    fun folderId(path: String): String?
-    fun saveFolderId(path: String, id: String)
+    /** Allegati di cui esiste già una copia. */
+    fun keys(): Set<String>
+
+    /** Destinazione e id dell'ultima cartella Drive usata: l'id vale anche se la cartella viene rinominata. */
+    fun folder(): DriveFolder?
+    fun saveFolder(folder: DriveFolder)
 }
+
+data class DriveFolder(val destination: String, val id: String)
 
 /** Per una polizza: copia i nuovi allegati su Drive, poi legge le nuove comunicazioni. */
 class PolicySync(private val api: GoogleApi, private val archive: DocumentArchive) {
@@ -32,6 +39,7 @@ class PolicySync(private val api: GoogleApi, private val archive: DocumentArchiv
     fun run(policy: Policy, alreadySeen: Set<String>): PolicyResult {
         require(Policy.terms(policy.sender).isNotEmpty()) { "Manca il mittente per la polizza ${policy.name}" }
 
+        val movedFiles = moveToNewFolder(policy)
         val documentIds = api.searchMessageIds(policy.documentsQuery)
         val filesByMessage = mutableMapOf<String, List<String>>()
         var folderId: String? = null
@@ -74,13 +82,31 @@ class PolicySync(private val api: GoogleApi, private val archive: DocumentArchiv
                 files = files,
             )
         }
-        return PolicyResult(documentIds.size, communications, filesByMessage.values.flatten(), recentIds.toSet())
+        return PolicyResult(documentIds.size, communications, filesByMessage.values.flatten(), recentIds.toSet(), movedFiles)
     }
 
-    private fun driveFolder(policy: Policy): String {
-        val path = policy.drivePath.joinToString("/") + if (policy.useExistingFolders) "|esistenti" else ""
-        return archive.folderId(path)?.takeIf { api.folderAvailable(it) }
-            ?: api.findOrCreatePath(policy.drivePath).also { archive.saveFolderId(path, it) }
+    /** Se la destinazione è cambiata porta lì anche i documenti già copiati. */
+    private fun moveToNewFolder(policy: Policy): Int {
+        val previous = archive.folder() ?: return 0
+        if (previous.destination == policy.destination) return 0
+        val folder = resolveFolder(policy)
+        val moved = archive.keys().count { api.moveCopy(it, folder) }
+        // Si salva solo alla fine: uno spostamento interrotto riprende al controllo successivo.
+        archive.saveFolder(DriveFolder(policy.destination, folder))
+        return moved
+    }
+
+    private fun driveFolder(policy: Policy): String =
+        archive.folder()?.takeIf { it.destination == policy.destination && api.folderAvailable(it.id) }?.id
+            ?: resolveFolder(policy).also { archive.saveFolder(DriveFolder(policy.destination, it)) }
+
+    private fun resolveFolder(policy: Policy): String {
+        if (!policy.isDriveLink) return api.findOrCreatePath(policy.drivePath)
+        val id = policy.driveLinkId
+        check(id != null && api.folderAvailable(id)) {
+            "la cartella Drive del link non è accessibile con questo account. Copia di nuovo il link dalla cartella."
+        }
+        return id
     }
 
     private fun driveName(message: Message, attachment: Attachment): String {
