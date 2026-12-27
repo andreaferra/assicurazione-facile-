@@ -19,11 +19,11 @@ import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
-import com.tom_roust.pdfbox.android.PDFBoxResourceLoader
-import com.tom_roust.pdfbox.pdmodel.PDDocument
-import com.tom_roust.pdfbox.pdmodel.PDPage
-import com.tom_roust.pdfbox.pdmodel.PDPageContentStream
-import com.tom_roust.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import org.hamcrest.Matchers.containsString
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
