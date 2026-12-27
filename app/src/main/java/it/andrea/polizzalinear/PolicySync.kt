@@ -20,6 +20,10 @@ data class PolicyResult(
 interface DocumentArchive {
     fun contains(key: String): Boolean
     fun add(key: String, name: String, receivedAtMillis: Long, content: ByteArray)
+
+    /** Cartella Drive già usata per questo percorso: resta valida anche se rinominata o spostata. */
+    fun folderId(path: String): String?
+    fun saveFolderId(path: String, id: String)
 }
 
 /** Per una polizza: copia i nuovi allegati su Drive, poi legge le nuove comunicazioni. */
@@ -43,7 +47,7 @@ class PolicySync(private val api: GoogleApi, private val archive: DocumentArchiv
                 val content = api.download(attachment)
                 if (!onDrive) {
                     val folder = folderId
-                        ?: api.findOrCreateFolder(policy.folderTag, policy.driveFolder).also { folderId = it }
+                        ?: driveFolder(policy).also { folderId = it }
                     api.upload(folder, name, attachment, content)
                     copied += name
                 }
@@ -71,6 +75,12 @@ class PolicySync(private val api: GoogleApi, private val archive: DocumentArchiv
             )
         }
         return PolicyResult(documentIds.size, communications, filesByMessage.values.flatten(), recentIds.toSet())
+    }
+
+    private fun driveFolder(policy: Policy): String {
+        val path = policy.drivePath.joinToString("/") + if (policy.useExistingFolders) "|esistenti" else ""
+        return archive.folderId(path)?.takeIf { api.folderAvailable(it) }
+            ?: api.findOrCreatePath(policy.drivePath).also { archive.saveFolderId(path, it) }
     }
 
     private fun driveName(message: Message, attachment: Attachment): String {

@@ -44,6 +44,8 @@ class PolicyActivity : ComponentActivity() {
     private lateinit var claimsPhone: EditText
     private lateinit var claimsEmail: EditText
     private lateinit var abroadPhone: EditText
+    private lateinit var useExistingFolders: CheckBox
+    private lateinit var pathPreview: TextView
     private var isNew = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,14 +112,22 @@ class PolicyActivity : ComponentActivity() {
             })
             preview = label("", size = 14f).apply { setTextIsSelectable(true) }
 
-            label("Avvisi e Drive", size = 18f, bold = true)
+            label("Avvisi", size = 18f, bold = true)
             alertWords = field("Avvisami solo se la mail contiene", policy.alertWords, "vuoto = ogni comunicazione")
-            folderName = field("Cartella Drive (nome alla creazione)", policy.folderName, "Polizza ${policy.name}".trim())
+
+            label("Cartella su Drive", size = 18f, bold = true)
+            folderName = field("Percorso", policy.folderName, "Documenti/Assicurazioni/Auto")
+            useExistingFolders = add(CheckBox(context).apply {
+                text = "Usa le cartelle che ho già su Drive"
+                isChecked = policy.useExistingFolders
+                setOnCheckedChangeListener { _, _ -> updatePreview() }
+            })
+            pathPreview = label("", size = 14f)
 
             button("Salva") { save() }
             if (!isNew) button("Elimina polizza") { confirmDelete() }
         }
-        listOf(sender, subject, number, plate).forEach { it.doAfterTextChanged { updatePreview() } }
+        listOf(sender, subject, number, plate, name, company, folderName).forEach { it.doAfterTextChanged { updatePreview() } }
     }
 
     /** Valori trovati nei PDF: entrano nei campi solo su richiesta e si salvano con "Salva". */
@@ -162,12 +172,20 @@ class PolicyActivity : ComponentActivity() {
         claimsPhone = claimsPhone.value(),
         claimsEmail = claimsEmail.value(),
         abroadPhone = abroadPhone.value(),
+        useExistingFolders = useExistingFolders.isChecked,
     )
 
     private fun EditText.value() = text.toString().trim()
 
     private fun updatePreview() {
-        preview.text = "Ricerca Gmail per i documenti:\n${currentPolicy().documentsQuery}"
+        val policy = currentPolicy()
+        preview.text = "Ricerca Gmail per i documenti:\n${policy.documentsQuery}"
+        val access = if (policy.useExistingFolders) {
+            "Google chiederà l'accesso a tutto il tuo Drive: serve per trovare le cartelle esistenti."
+        } else {
+            "L'app vede solo le cartelle create da lei: se ne hai già una con lo stesso nome, ne crea un'altra."
+        }
+        pathPreview.text = "I nuovi documenti vanno in:\nIl mio Drive/${policy.drivePath.joinToString("/")}\n\n$access"
     }
 
     private fun save() {

@@ -129,13 +129,25 @@ class GoogleApi(
 
     // ---------- Drive ----------
 
-    /** Ritrova la cartella dell'app anche se è stata rinominata o spostata; se manca la crea. */
-    fun findOrCreateFolder(tag: String, name: String): String {
-        findFileId("appProperties has { key='ruolo' and value='$tag' } and trashed=false")?.let { return it }
+    fun folderAvailable(id: String): Boolean = try {
+        !getJson("$driveBase/drive/v3/files/$id?fields=trashed").optBoolean("trashed")
+    } catch (e: HttpException) {
+        if (e.code != 404) throw e
+        false
+    }
+
+    /** Segue il percorso partendo da "Il mio Drive" e crea le cartelle che mancano. */
+    fun findOrCreatePath(path: List<String>): String = path.fold("root") { parent, name ->
+        val escaped = name.replace("\\", "\\\\").replace("'", "\\'")
+        findFileId("name='$escaped' and mimeType='$FOLDER_TYPE' and '$parent' in parents and trashed=false")
+            ?: createFolder(parent, name)
+    }
+
+    private fun createFolder(parent: String, name: String): String {
         val metadata = JSONObject()
             .put("name", name)
-            .put("mimeType", "application/vnd.google-apps.folder")
-            .put("appProperties", JSONObject().put("ruolo", tag))
+            .put("mimeType", FOLDER_TYPE)
+            .put("parents", JSONArray().put(parent))
         val response = request(
             "POST", "$driveBase/drive/v3/files?fields=id",
             "application/json; charset=UTF-8", metadata.toString().toByteArray(),
@@ -195,5 +207,9 @@ class GoogleApi(
         } finally {
             connection.disconnect()
         }
+    }
+
+    private companion object {
+        const val FOLDER_TYPE = "application/vnd.google-apps.folder"
     }
 }

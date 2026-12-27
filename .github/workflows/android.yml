@@ -84,7 +84,13 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest --stacktrace
+          # Gli avvisi di sistema dell'emulatore lento possono coprire l'app e bloccare i test.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            ./gradlew assembleDebug assembleDebugAndroidTest
+            ./gradlew connectedDebugAndroidTest --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
         with:

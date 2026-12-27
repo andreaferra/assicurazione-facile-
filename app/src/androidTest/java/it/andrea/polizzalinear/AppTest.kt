@@ -69,6 +69,8 @@ class AppTest {
             onView(withText("Salva")).perform(scrollTo(), click())
             onView(withContentDescription("Scadenza")).check(matches(hasErrorText("Usa il formato gg/mm/aaaa")))
             field("Scadenza", "15/01/2027")
+            field("Percorso", "Documenti/Auto")
+            onView(withText(containsString("Il mio Drive/Documenti/Auto"))).perform(scrollTo())
             screenshot("3-polizza")
             onView(withText("Salva")).perform(scrollTo(), click())
             onView(withText(containsString("Targa AB123CD"))).perform(scrollTo())
@@ -79,6 +81,7 @@ class AppTest {
         assertEquals("1234567890", saved.number)
         assertEquals("15/01/2027", saved.endDate)
         assertEquals("sinistri@linear.it", saved.claimsEmail)
+        assertEquals(listOf("Documenti", "Auto"), saved.drivePath)
     }
 
     @Test

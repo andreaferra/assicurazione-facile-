@@ -67,8 +67,11 @@ Se compili su un altro PC lo SHA-1 cambia e va aggiunto un altro client.
   Per evitarlo passa lo stato a "In produzione"; per uso personale resta l'avviso di app non verificata.
 - `gmail.readonly` permette di leggere tutta la posta: Gmail non offre un permesso più stretto per gli allegati.
   L'app usa solo le mail che corrispondono ai filtri.
-- `drive.file` limita l'app ai file creati da lei: crea una sua cartella per ogni polizza e non può usarne una
-  già esistente. Puoi rinominarla o spostarla da Drive, l'app la ritrova.
+- Il percorso su Drive si sceglie nella scheda di ogni polizza, per esempio `Documenti/Assicurazioni/Auto`.
+  Le cartelle mancanti vengono create. Se cambi percorso, i file già copiati restano dove sono.
+- Di base l'app usa `drive.file`, cioè vede solo file e cartelle creati da lei. La spunta "Usa le cartelle che ho
+  già su Drive" richiede invece l'ambito `drive`, che dà accesso a tutto il Drive: aggiungilo alla schermata di
+  consenso solo se ti serve. Se poi togli la spunta, revoca l'accesso da myaccount.google.com e autorizza di nuovo.
 - Un file cestinato non viene ricopiato; se svuoti il cestino, al controllo successivo torna.
 - I documenti dietro un link all'area personale non vengono scaricati.
 - Dati, documenti, foto e comunicazioni (le ultime 100) restano sul telefono, esclusi dal backup: disinstallando l'app si perdono.

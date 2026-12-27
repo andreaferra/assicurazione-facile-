@@ -29,6 +29,7 @@ data class Policy(
     val claimsPhone: String = "",
     val claimsEmail: String = "",
     val abroadPhone: String = "",
+    val useExistingFolders: Boolean = false,
 ) {
     /** Documenti da copiare su Drive. */
     val documentsQuery: String
@@ -43,12 +44,11 @@ data class Policy(
     val communicationsQuery: String
         get() = "${anyOf(sender, "from:")} newer_than:30d"
 
-    /** La cartella si ritrova con questa etichetta, anche se rinominata o spostata. */
-    val folderTag: String
-        get() = if (id == DEFAULT_ID) "cartella-polizze" else "polizza-$id"
-
-    val driveFolder: String
-        get() = folderName.ifBlank { "Polizza ${name.ifBlank { company }}".trim() }
+    /** Cartelle su Drive, dalla più esterna: "Documenti/Auto" diventa [Documenti, Auto]. */
+    val drivePath: List<String>
+        get() = folderName.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+            .let { if (it.firstOrNull().equals("Il mio Drive", ignoreCase = true)) it.drop(1) else it }
+            .ifEmpty { listOf("Polizza ${name.ifBlank { company }}".trim()) }
 
     /** Il filtro from: di Gmail è largo: qui si verifica l'indirizzo vero del mittente. */
     fun matchesSender(fromHeader: String): Boolean {
@@ -78,6 +78,7 @@ data class Policy(
         .put("folderName", folderName).put("taxCode", taxCode).put("address", address)
         .put("holderPhone", holderPhone).put("licence", licence).put("claimsPhone", claimsPhone)
         .put("claimsEmail", claimsEmail).put("abroadPhone", abroadPhone)
+        .put("useExistingFolders", useExistingFolders)
 
     /** Per Linear riempie i contatti vuoti (set informativo auto 06/2026, linear.it). */
     fun withKnownContacts(): Policy = if (!company.contains("linear", ignoreCase = true)) this else copy(
@@ -124,6 +125,7 @@ data class Policy(
             claimsPhone = json.optString("claimsPhone"),
             claimsEmail = json.optString("claimsEmail"),
             abroadPhone = json.optString("abroadPhone"),
+            useExistingFolders = json.optBoolean("useExistingFolders"),
         ).let { if (json.has("claimsPhone")) it else it.withKnownContacts() }
 
         /** I campi accettano più valori separati da virgola. */

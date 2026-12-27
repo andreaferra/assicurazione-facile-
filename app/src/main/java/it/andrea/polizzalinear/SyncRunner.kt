@@ -26,16 +26,21 @@ private class PhoneArchive(context: Context, private val store: Store, private v
         val text = if (name.endsWith(".pdf", ignoreCase = true)) files.pdfText(content) else null
         store.addDocument(policyId, key, receivedAtMillis, PolicyReader.read(text.orEmpty()))
     }
+
+    override fun folderId(path: String) = store.folderId(policyId, path)
+
+    override fun saveFolderId(path: String, id: String) = store.saveFolderId(policyId, path, id)
 }
 
 object SyncRunner {
     // Evita doppioni se il controllo manuale e quello automatico partono insieme.
     private val mutex = Mutex()
 
-    private val scopes = listOf(
-        Scope("https://www.googleapis.com/auth/gmail.readonly"),
-        Scope("https://www.googleapis.com/auth/drive.file"),
-    )
+    /** L'accesso a tutto il Drive si chiede solo se una polizza usa cartelle già esistenti. */
+    private fun scopes(context: Context): List<Scope> {
+        val drive = if (Store(context).policies.any { it.useExistingFolders }) "drive" else "drive.file"
+        return listOf("gmail.readonly", drive).map { Scope("https://www.googleapis.com/auth/$it") }
+    }
 
     /** Controlla tutte le polizze, manda gli avvisi e restituisce il riepilogo. */
     suspend fun run(context: Context): String = mutex.withLock {
@@ -75,7 +80,7 @@ object SyncRunner {
     }
 
     private suspend fun accessToken(context: Context): String {
-        val request = AuthorizationRequest.builder().setRequestedScopes(scopes).build()
+        val request = AuthorizationRequest.builder().setRequestedScopes(scopes(context)).build()
         val result = Identity.getAuthorizationClient(context).authorize(request).await()
         if (result.hasResolution()) {
             result.pendingIntent?.let { throw ConsentRequiredException(it) }

@@ -16,12 +16,17 @@ import java.util.Base64
 class PolicySyncTest {
     private val server = MockWebServer()
     private val driveKeys = mutableSetOf<String>()
-    private var folders = 0
+    private val folders = mutableListOf<String>()
+    private var savedFolder: Pair<String, String>? = null
     private val archived = mutableListOf<String>()
     private val archive = object : DocumentArchive {
         override fun contains(key: String) = key in archived
         override fun add(key: String, name: String, receivedAtMillis: Long, content: ByteArray) {
             archived += key
+        }
+        override fun folderId(path: String) = savedFolder?.takeIf { it.first == path }?.second
+        override fun saveFolderId(path: String, id: String) {
+            savedFolder = path to id
         }
     }
     private lateinit var sync: PolicySync
@@ -70,8 +75,15 @@ class PolicySyncTest {
                         driveKeys += Regex("\"gmailKey\":\"([^\"]+)").find(request.body.readUtf8())!!.groupValues[1]
                         """{"id":"file"}"""
                     }
-                    request.method == "POST" -> """{"id":"cartella"}""".also { folders++ }
-                    "ruolo" in query -> if (folders == 0) """{"files":[]}""" else """{"files":[{"id":"cartella"}]}"""
+                    request.method == "POST" -> {
+                        val json = org.json.JSONObject(request.body.readUtf8())
+                        folders += json.getJSONArray("parents").getString(0) + ">" + json.getString("name")
+                        """{"id":"cartella${folders.size}"}"""
+                    }
+                    path.endsWith("/files/cestinata") -> """{"trashed":true}"""
+                    "/files/" in path -> """{"trashed":false}"""
+                    query == "name='L\\'auto' and mimeType='application/vnd.google-apps.folder' and 'root' in parents and trashed=false" ->
+                        """{"files":[{"id":"esistente"}]}"""
                     else -> if (driveKeys.any { "value='$it'" in query }) """{"files":[{"id":"file"}]}""" else """{"files":[]}"""
                 }
                 return MockResponse().setBody(body)
@@ -94,7 +106,7 @@ class PolicySyncTest {
         assertEquals("Scade il 15/01/2027.", result.communications[0].text)
         assertEquals("Novità", result.communications[1].text)
         assertEquals(2, result.copiedFiles)
-        assertEquals(1, folders)
+        assertEquals(listOf("root>Assicurazione auto Linear"), folders)
     }
 
     @Test
@@ -104,6 +116,24 @@ class PolicySyncTest {
         assertEquals(0, second.copiedFiles)
         assertTrue(second.communications.isEmpty())
         assertEquals(2, archived.size)
+    }
+
+    @Test
+    fun `segue il percorso su Drive e crea solo le cartelle mancanti`() {
+        sync.run(Policy.DEFAULT.copy(folderName = "Il mio Drive/ L'auto //Polizze/2026"), emptySet())
+        assertEquals(listOf("esistente>Polizze", "cartella1>2026"), folders)
+        assertEquals("L'auto/Polizze/2026" to "cartella2", savedFolder)
+    }
+
+    @Test
+    fun `riusa la cartella nota e la ricrea se cestinata`() {
+        savedFolder = "Assicurazione auto Linear" to "nota"
+        sync.run(Policy.DEFAULT, emptySet())
+        assertTrue(folders.isEmpty())
+        driveKeys.clear()
+        savedFolder = "Assicurazione auto Linear" to "cestinata"
+        sync.run(Policy.DEFAULT, emptySet())
+        assertEquals(1, folders.size)
     }
 
     @Test

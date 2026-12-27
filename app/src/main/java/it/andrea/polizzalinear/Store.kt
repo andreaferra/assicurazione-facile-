@@ -38,7 +38,8 @@ class Store(context: Context) {
     fun deletePolicy(id: String) = synchronized(lock) {
         policies = policies.filter { it.id != id }
         communications = communications.filter { it.policyId != id }
-        prefs.edit().remove("viste-$id").remove("scaricati-$id").remove("letti-$id").remove("sinistro-$id").apply()
+        prefs.edit().remove("viste-$id").remove("scaricati-$id").remove("letti-$id").remove("sinistro-$id")
+            .remove("cartella-$id").apply()
     }
 
     fun seenMessages(policyId: String): Set<String> {
@@ -72,6 +73,13 @@ class Store(context: Context) {
     }
 
     private fun readEntries(policyId: String): List<JSONObject> = readList("letti-$policyId") { it }.orEmpty()
+
+    fun folderId(policyId: String, path: String): String? =
+        prefs.getString("cartella-$policyId", null)?.let { JSONObject(it) }
+            ?.takeIf { it.optString("percorso") == path }?.optString("id")
+
+    fun saveFolderId(policyId: String, path: String, id: String) = prefs.edit()
+        .putString("cartella-$policyId", JSONObject().put("percorso", path).put("id", id).toString()).apply()
 
     fun claim(policyId: String): Claim =
         prefs.getString("sinistro-$policyId", null)?.let { Claim.fromJson(JSONObject(it)) } ?: Claim()
