@@ -1,0 +1,171 @@
+package it.andrea.polizzalinear
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Dati della polizza e filtri usati per cercarne le mail. */
+data class Policy(
+    val id: String,
+    val name: String = "",
+    val company: String = "",
+    val number: String = "",
+    val plate: String = "",
+    val vehicle: String = "",
+    val holder: String = "",
+    val startDate: String = "",
+    val endDate: String = "",
+    val premium: String = "",
+    val phone: String = "",
+    val notes: String = "",
+    val sender: String = "",
+    val subject: String = "",
+    val onlyWithIdentifiers: Boolean = false,
+    val alertWords: String = "",
+    val folderName: String = "",
+    val taxCode: String = "",
+    val address: String = "",
+    val holderPhone: String = "",
+    val licence: String = "",
+    val claimsPhone: String = "",
+    val claimsEmail: String = "",
+    val abroadPhone: String = "",
+) {
+    /** Documenti da copiare su Drive. */
+    val documentsQuery: String
+        get() = listOf(
+            anyOf(sender, "from:"),
+            anyOf(subject, "subject:"),
+            if (onlyWithIdentifiers) anyOf("$number,$plate", "") else "",
+            "has:attachment",
+        ).filter { it.isNotEmpty() }.joinToString(" ")
+
+    /** Tutte le mail recenti del mittente, qualunque sia l'oggetto. */
+    val communicationsQuery: String
+        get() = "${anyOf(sender, "from:")} newer_than:30d"
+
+    /** La cartella si ritrova con questa etichetta, anche se rinominata o spostata. */
+    val folderTag: String
+        get() = if (id == DEFAULT_ID) "cartella-polizze" else "polizza-$id"
+
+    val driveFolder: String
+        get() = folderName.ifBlank { "Polizza ${name.ifBlank { company }}".trim() }
+
+    /** Il filtro from: di Gmail è largo: qui si verifica l'indirizzo vero del mittente. */
+    fun matchesSender(fromHeader: String): Boolean {
+        val address = fromHeader.substringAfterLast('<').substringBefore('>').trim().lowercase()
+        val domain = address.substringAfterLast('@')
+        return terms(sender).any { raw ->
+            val term = raw.lowercase().removePrefix("@")
+            when {
+                '@' in term -> address == term
+                '.' in term -> domain == term || domain.endsWith(".$term")
+                else -> term in fromHeader.lowercase()
+            }
+        }
+    }
+
+    fun wantsAlert(subject: String, text: String): Boolean {
+        val words = terms(alertWords)
+        return words.isEmpty() || words.any { subject.contains(it, true) || text.contains(it, true) }
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("name", name).put("company", company).put("number", number)
+        .put("plate", plate).put("vehicle", vehicle).put("holder", holder)
+        .put("startDate", startDate).put("endDate", endDate).put("premium", premium)
+        .put("phone", phone).put("notes", notes).put("sender", sender).put("subject", subject)
+        .put("onlyWithIdentifiers", onlyWithIdentifiers).put("alertWords", alertWords)
+        .put("folderName", folderName).put("taxCode", taxCode).put("address", address)
+        .put("holderPhone", holderPhone).put("licence", licence).put("claimsPhone", claimsPhone)
+        .put("claimsEmail", claimsEmail).put("abroadPhone", abroadPhone)
+
+    /** Per Linear riempie i contatti vuoti (set informativo auto 06/2026, linear.it). */
+    fun withKnownContacts(): Policy = if (!company.contains("linear", ignoreCase = true)) this else copy(
+        phone = phone.ifBlank { "800475999" },
+        abroadPhone = abroadPhone.ifBlank { "+390116523246" },
+        claimsPhone = claimsPhone.ifBlank { "+390517193456" },
+        claimsEmail = claimsEmail.ifBlank { "sinistri@linear.it" },
+    )
+
+    companion object {
+        const val DEFAULT_ID = "linear"
+
+        val DEFAULT = Policy(
+            id = DEFAULT_ID,
+            name = "Auto",
+            company = "Linear",
+            sender = "linear.it",
+            subject = "documentazione polizza",
+            folderName = "Assicurazione auto Linear",
+        ).withKnownContacts()
+
+        fun fromJson(json: JSONObject) = Policy(
+            id = json.getString("id"),
+            name = json.optString("name"),
+            company = json.optString("company"),
+            number = json.optString("number"),
+            plate = json.optString("plate"),
+            vehicle = json.optString("vehicle"),
+            holder = json.optString("holder"),
+            startDate = json.optString("startDate"),
+            endDate = json.optString("endDate"),
+            premium = json.optString("premium"),
+            phone = json.optString("phone"),
+            notes = json.optString("notes"),
+            sender = json.optString("sender"),
+            subject = json.optString("subject"),
+            onlyWithIdentifiers = json.optBoolean("onlyWithIdentifiers"),
+            alertWords = json.optString("alertWords"),
+            folderName = json.optString("folderName"),
+            taxCode = json.optString("taxCode"),
+            address = json.optString("address"),
+            holderPhone = json.optString("holderPhone"),
+            licence = json.optString("licence"),
+            claimsPhone = json.optString("claimsPhone"),
+            claimsEmail = json.optString("claimsEmail"),
+            abroadPhone = json.optString("abroadPhone"),
+        ).let { if (json.has("claimsPhone")) it else it.withKnownContacts() }
+
+        /** I campi accettano più valori separati da virgola. */
+        fun terms(field: String): List<String> =
+            field.split(',').map { it.replace(Regex("[\"{}()]"), "").trim() }.filter { it.isNotEmpty() }
+
+        /** In Gmail le parentesi graffe significano OR. */
+        private fun anyOf(field: String, prefix: String): String {
+            val parts = terms(field).map {
+                // Domini e indirizzi vanno senza virgolette, come nella ricerca di Gmail.
+                if (prefix == "from:" && ' ' !in it) "$prefix$it" else "$prefix\"$it\""
+            }
+            return if (parts.size > 1) parts.joinToString(" ", "{", "}") else parts.firstOrNull().orEmpty()
+        }
+    }
+}
+
+/** Mail della compagnia letta dall'app. */
+data class Communication(
+    val id: String,
+    val policyId: String,
+    val subject: String,
+    val receivedAtMillis: Long,
+    val text: String,
+    val files: List<String>,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("policyId", policyId).put("subject", subject)
+        .put("receivedAt", receivedAtMillis.toString()).put("text", text)
+        .put("files", JSONArray().also { array -> files.forEach { array.put(it) } })
+
+    companion object {
+        fun fromJson(json: JSONObject): Communication {
+            val files = json.optJSONArray("files")
+            return Communication(
+                id = json.getString("id"),
+                policyId = json.getString("policyId"),
+                subject = json.optString("subject"),
+                receivedAtMillis = json.optString("receivedAt").toLongOrNull() ?: 0L,
+                text = json.optString("text"),
+                files = if (files == null) emptyList() else List(files.length()) { files.getString(it) },
+            )
+        }
+    }
+}

@@ -1,0 +1,170 @@
+package it.andrea.polizzalinear
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
+import androidx.test.espresso.action.ViewActions.replaceText
+import androidx.test.espresso.action.ViewActions.scrollTo
+import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.ViewMatchers.hasErrorText
+import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
+import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import com.tom_roust.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roust.pdfbox.pdmodel.PDDocument
+import com.tom_roust.pdfbox.pdmodel.PDPage
+import com.tom_roust.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roust.pdfbox.pdmodel.font.PDType1Font
+import org.hamcrest.Matchers.containsString
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** Prove su Android vero o emulato: schermate, archivio, PDF e notifiche. */
+@RunWith(AndroidJUnit4::class)
+class AppTest {
+    @get:Rule
+    val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private lateinit var store: Store
+    private val files = LocalFiles(context, Policy.DEFAULT_ID)
+
+    @Before
+    fun clean() {
+        context.getSharedPreferences("impostazioni", Context.MODE_PRIVATE).edit().clear().commit()
+        files.deleteAll()
+        store = Store(context)
+    }
+
+    @Test
+    fun compilaLaPolizzaDaiDatiDelPdf() {
+        val pdf = samplePdf()
+        files.saveDocument("2026-01-10 polizza.pdf", pdf)
+        store.addDocument(Policy.DEFAULT_ID, "m-1", 1L, PolicyReader.read(files.pdfText(pdf).orEmpty()))
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            screenshot("1-elenco")
+            onView(withText("Auto")).perform(scrollTo(), click())
+            onView(withText("Letti dai PDF, da controllare")).perform(scrollTo())
+            screenshot("2-dati-letti")
+            onView(withText("Inserisci nei campi")).perform(scrollTo(), click())
+            field("Scadenza", "15-01")
+            onView(withText("Salva")).perform(scrollTo(), click())
+            onView(withContentDescription("Scadenza")).check(matches(hasErrorText("Usa il formato gg/mm/aaaa")))
+            field("Scadenza", "15/01/2027")
+            screenshot("3-polizza")
+            onView(withText("Salva")).perform(scrollTo(), click())
+            onView(withText(containsString("Targa AB123CD"))).perform(scrollTo())
+        }
+        val saved = store.policies.single()
+        assertEquals("AB123CD", saved.plate)
+        assertEquals("ROSSI MARIO", saved.holder)
+        assertEquals("1234567890", saved.number)
+        assertEquals("15/01/2027", saved.endDate)
+        assertEquals("sinistri@linear.it", saved.claimsEmail)
+    }
+
+    @Test
+    fun conservaIlSinistro() {
+        store.savePolicy(Policy.DEFAULT.copy(number = "1234567890", plate = "AB123CD", holder = "Rossi Mario"))
+        files.saveDocument("2026-01-10 polizza.pdf", samplePdf())
+        val intent = Intent(context, ClaimActivity::class.java).putExtra(PolicyActivity.EXTRA_ID, Policy.DEFAULT_ID)
+        ActivityScenario.launch<ClaimActivity>(intent).use {
+            screenshot("4-sinistro")
+            onView(withText("2026-01-10 polizza.pdf")).perform(scrollTo())
+            onView(withText("Usa data e ora di adesso")).perform(scrollTo(), click())
+            field("Luogo *", "Via Roma 1, Monza")
+            onView(withText(containsString("Mancano:"))).perform(scrollTo())
+            screenshot("5-denuncia")
+        }
+        val claim = store.claim(Policy.DEFAULT_ID)
+        assertEquals("Via Roma 1, Monza", claim[ClaimField.PLACE])
+        assertTrue(claim[ClaimField.DATE].isNotEmpty())
+    }
+
+    @Test
+    fun rileggeIDocumentiEGestisceIPdfNonValidi() {
+        val pdf = samplePdf()
+        files.saveDocument("a/b: prova.pdf", pdf)
+        files.saveDocument("a/b: prova.pdf", pdf)
+        val saved = files.documents().single()
+        val shared = context.contentResolver.openInputStream(files.uri(saved))!!.use { it.readBytes() }
+        assertArrayEquals(pdf, shared)
+        assertNull(files.pdfText("non è un pdf".toByteArray()))
+    }
+
+    @Test
+    fun mandaLAvvisoEApreLaComunicazione() {
+        val message = Communication("m1", Policy.DEFAULT_ID, "Rinnovo", 1L, "La polizza scade il 15/01/2027.", listOf("a.pdf"))
+        val result = PolicyResult(1, listOf(message), emptyList(), setOf("m1"))
+        store.saveResult(Policy.DEFAULT_ID, result)
+        Alerts.send(context, Policy.DEFAULT, result)
+        Thread.sleep(1000)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        assertTrue(manager.activeNotifications.any { it.tag == "m1" })
+        manager.cancelAll()
+
+        val intent = Intent(context, MessageActivity::class.java).putExtra(MessageActivity.EXTRA_ID, "m1")
+        ActivityScenario.launch<MessageActivity>(intent).use {
+            onView(withText("• La polizza scade il 15/01/2027.")).perform(scrollTo())
+            screenshot("6-comunicazione")
+        }
+        assertTrue("m1" in store.seenMessages(Policy.DEFAULT_ID))
+        store.deletePolicy(Policy.DEFAULT_ID)
+        assertTrue(store.communications.isEmpty() && store.policies.isEmpty())
+    }
+
+    private fun field(name: String, value: String) {
+        onView(withContentDescription(name)).perform(scrollTo(), replaceText(value), closeSoftKeyboard())
+    }
+
+    private fun samplePdf(): ByteArray {
+        PDFBoxResourceLoader.init(context)
+        val lines = listOf(
+            "Polizza n. 1234567890", "Contraente: ROSSI MARIO", "Codice Fiscale RSSMRA80A01F205X", "Targa: AB123CD",
+            "Decorrenza: 16/01/2026", "Scadenza: 15/01/2027",
+        )
+        return PDDocument().use { document ->
+            val page = PDPage()
+            document.addPage(page)
+            PDPageContentStream(document, page).use { stream ->
+                stream.beginText()
+                stream.setFont(PDType1Font.HELVETICA, 12f)
+                stream.newLineAtOffset(50f, 700f)
+                for (line in lines) {
+                    stream.showText(line)
+                    stream.newLineAtOffset(0f, -20f)
+                }
+                stream.endText()
+            }
+            ByteArrayOutputStream().also { document.save(it) }.toByteArray()
+        }
+    }
+
+    private fun screenshot(name: String) {
+        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.waitForIdleSync()
+        Thread.sleep(500)
+        val image = instrumentation.uiAutomation.takeScreenshot() ?: return
+        File(folder).mkdirs()
+        File(folder, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}

@@ -1,0 +1,91 @@
+package it.andrea.polizzalinear
+
+import android.app.PendingIntent
+import android.content.Context
+import com.google.android.gms.auth.GoogleAuthUtil
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+
+/** Serve il consenso dell'utente: pendingIntent apre la schermata di Google. */
+class ConsentRequiredException(val pendingIntent: PendingIntent) : Exception("Serve l'autorizzazione Google")
+
+/** Salva i documenti sul telefono e legge i dati dai PDF. */
+private class PhoneArchive(context: Context, private val store: Store, private val policyId: String) : DocumentArchive {
+    private val files = LocalFiles(context, policyId)
+
+    override fun contains(key: String) = store.hasDocument(policyId, key)
+
+    override fun add(key: String, name: String, receivedAtMillis: Long, content: ByteArray) {
+        files.saveDocument(name, content)
+        val text = if (name.endsWith(".pdf", ignoreCase = true)) files.pdfText(content) else null
+        store.addDocument(policyId, key, receivedAtMillis, PolicyReader.read(text.orEmpty()))
+    }
+}
+
+object SyncRunner {
+    // Evita doppioni se il controllo manuale e quello automatico partono insieme.
+    private val mutex = Mutex()
+
+    private val scopes = listOf(
+        Scope("https://www.googleapis.com/auth/gmail.readonly"),
+        Scope("https://www.googleapis.com/auth/drive.file"),
+    )
+
+    /** Controlla tutte le polizze, manda gli avvisi e restituisce il riepilogo. */
+    suspend fun run(context: Context): String = mutex.withLock {
+        val appContext = context.applicationContext
+        val store = Store(appContext)
+        val summary = mutableListOf<String>()
+        for (policy in store.policies) {
+            val archive = PhoneArchive(appContext, store, policy.id)
+            val dataBefore = store.readData(policy.id)
+            val result = withFreshToken(appContext) { token ->
+                PolicySync(GoogleApi(token), archive).run(policy, store.seenMessages(policy.id))
+            }
+            store.saveResult(policy.id, result)
+            Alerts.send(appContext, policy, result)
+            summary += describe(policy, result)
+            val data = store.readData(policy.id)
+            if (data != dataBefore && data.newFor(policy).isNotEmpty()) {
+                Alerts.dataToConfirm(appContext, policy)
+                summary += "Dati letti dai PDF: apri la polizza per controllarli."
+            }
+        }
+        summary.joinToString("\n").ifEmpty { "Nessuna polizza inserita." }
+    }
+
+    private suspend fun <T> withFreshToken(context: Context, block: (String) -> T): T {
+        val token = accessToken(context)
+        return withContext(Dispatchers.IO) {
+            try {
+                block(token)
+            } catch (e: HttpException) {
+                if (e.code != 401) throw e
+                // Token in cache scaduto: lo elimina e riprova una volta.
+                GoogleAuthUtil.clearToken(context, token)
+                block(accessToken(context))
+            }
+        }
+    }
+
+    private suspend fun accessToken(context: Context): String {
+        val request = AuthorizationRequest.builder().setRequestedScopes(scopes).build()
+        val result = Identity.getAuthorizationClient(context).authorize(request).await()
+        if (result.hasResolution()) {
+            result.pendingIntent?.let { throw ConsentRequiredException(it) }
+        }
+        return result.accessToken ?: error("Google non ha restituito un token di accesso")
+    }
+
+    private fun describe(policy: Policy, result: PolicyResult): String {
+        val warning = if (result.documentMails == 0) " Nessuna mail corrisponde al filtro documenti." else ""
+        return "${policy.name}: ${result.copiedFiles} nuovi allegati copiati, " +
+            "${result.communications.size} nuove comunicazioni.$warning"
+    }
+}
