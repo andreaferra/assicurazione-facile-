@@ -49,7 +49,7 @@ jobs:
             echo "::error::La chiave nei secret non è quella prevista: chi ha già l'app non potrebbe aggiornarla."
             exit 1
           else
-            echo "::warning::Secret KEYSTORE_BASE64 e KEYSTORE_PASSWORD assenti: APK di prova, non pubblicato."
+            echo "::warning::Secret KEYSTORE_BASE64 e KEYSTORE_PASSWORD assenti: la release resta una bozza da firmare."
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -94,7 +94,7 @@ jobs:
             app/build/outputs/connected_android_test_additional_output
 
   release:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.firmato == 'si'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [build, emulator]
     runs-on: ubuntu-latest
     permissions:
@@ -102,6 +102,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      FIRMATO: ${{ needs.build.outputs.firmato }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -111,11 +112,18 @@ jobs:
       - name: Pubblica la versione se è nuova
         run: |
           VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
+          BOZZA=$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$BOZZA" = false ]; then
             echo "v$VERSION esiste già: aumenta versionCode e versionName per pubblicarne una nuova."
             exit 0
+          elif [ "$BOZZA" = true ]; then
+            gh release delete "v$VERSION" --yes
           fi
-          FILE="AssicurazioneFacile-$VERSION.apk"
+          # Senza chiave nei secret resta una bozza privata, da firmare e pubblicare a mano.
+          STATO=--latest
+          NOME=AssicurazioneFacile
+          if [ "$FIRMATO" != si ]; then STATO=--draft; NOME=da-firmare; fi
+          FILE="$NOME-$VERSION.apk"
           mv "$(find apk -name app-release.apk)" "$FILE"
           SHA1=$(echo "$FIRMA_SHA1" | tr a-f A-F | sed 's/../&:/g; s/:$//')
           {
@@ -125,4 +133,4 @@ jobs:
             echo "- pacchetto: \`it.andrea.polizzalinear\`"
             echo "- SHA-1: \`$SHA1\`"
           } > note.md
-          gh release create "v$VERSION" "$FILE" --target "$GITHUB_SHA" --prerelease --title "Versione $VERSION" --notes-file note.md
+          gh release create "v$VERSION" "$FILE" --target "$GITHUB_SHA" "$STATO" --title "Versione $VERSION" --notes-file note.md

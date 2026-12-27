@@ -12,8 +12,9 @@ In locale: `./gradlew testDebugUnitTest assembleDebug`.
 Per pubblicare un aggiornamento aumenta `versionCode` e `versionName` in `app/build.gradle.kts` e fai push su `main`.
 Nell'app "Cerca aggiornamenti" propone l'ultima release.
 
-Gli APK pubblicati sono firmati con una chiave stabile, che non sta nel repo ma nei secret di GitHub Actions
-`KEYSTORE_BASE64` e `KEYSTORE_PASSWORD`. Senza quei secret la pipeline compila ma non pubblica.
+Gli APK pubblicati sono firmati con una chiave stabile, che non sta nel repo. La pipeline prepara una bozza privata
+della release: l'APK va scaricato, firmato con `apksigner` e pubblicato. Se la chiave è nei secret di GitHub Actions
+(`KEYSTORE_BASE64` e `KEYSTORE_PASSWORD`) firma e pubblicazione sono automatiche.
 Conserva una copia della chiave: se si perde, non si può più aggiornare l'app già installata.
 
 ## Configurazione Google (una volta sola)
