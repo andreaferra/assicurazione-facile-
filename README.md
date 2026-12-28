@@ -73,6 +73,9 @@ chiama il 112 inviando la posizione, oppure prepara la chiamata diretta al 112. 
 sua pagina sul Play Store. La chiamata si avvia sempre nell'app aperta. Il widget non mostra dati e funziona anche con
 il blocco attivo. Questa app non è collegata ad AREU.
 
+Nella schermata Sinistro "Dove sono" mostra indirizzo e coordinate da leggere all'operatore, da inviare a qualcuno o da
+inserire nella denuncia. L'app non può allegare la posizione alla telefonata al 112.
+
 ## Protezione
 
 "Chiedi impronta o PIN all'apertura" blocca tutte le schermate, anche quelle aperte dalle notifiche. Il blocco torna

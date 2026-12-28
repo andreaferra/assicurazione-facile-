@@ -11,6 +11,13 @@ polizze auto. Non ha un server: i dati passano solo tra il telefono e i servizi 
   dall'app. Se l'utente indica una cartella già esistente serve l'accesso a Drive (`drive`), usato solo per trovare
   quella cartella e per copiarci o spostarci i documenti dell'app.
 
+## Posizione
+
+L'app chiede la posizione solo quando l'utente tocca "Trova la mia posizione", mai in background. Per ricavare
+l'indirizzo le coordinate passano al servizio di geocodifica di Android, di norma fornito da Google. La posizione parte
+solo se l'utente sceglie di inviarla o la inserisce nella denuncia. Il 112 e l'app 112 Where ARE U non la ricevono da
+questa app: Where ARE U usa la propria.
+
 ## Dove restano i dati
 
 Dati di polizza, documenti, comunicazioni e foto restano nella memoria privata dell'app sul telefono e, per i documenti,

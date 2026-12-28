@@ -1,5 +1,6 @@
 package it.andrea.polizzalinear
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -7,13 +8,17 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -25,9 +30,19 @@ class ClaimActivity : LockedActivity() {
     private lateinit var files: LocalFiles
     private lateinit var photoList: LinearLayout
     private lateinit var missing: TextView
+    private lateinit var finder: PositionFinder
+    private lateinit var positionBox: LinearLayout
+    private lateinit var findButton: Button
+    private var position: Position? = null
     private val fields = mutableMapOf<ClaimField, EditText>()
 
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { showPhotos() }
+
+    private val locationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            if (granted.values.any { it }) findPosition()
+            else showPositionProblem("Senza il permesso l'app non può trovare la posizione. Puoi darlo dalle impostazioni di Android.")
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +55,7 @@ class ClaimActivity : LockedActivity() {
         }
         policy = found
         files = LocalFiles(this, policy.id)
+        finder = PositionFinder(this)
         buildLayout()
         showPhotos()
         updateMissing()
@@ -55,6 +71,12 @@ class ClaimActivity : LockedActivity() {
         button("Chiama con Where ARE U\nInvia anche la posizione", ButtonStyle.DANGER, R.drawable.ic_posizione) {
             Emergency.openWhereAreU(context)
         }
+        panel("Dove sono") {
+            positionBox = column()
+            positionBox.note("Trova indirizzo e coordinate da leggere all'operatore. La posizione non parte da sola con la chiamata.")
+            findButton = button("Trova la mia posizione", icon = R.drawable.ic_posizione, bottomDp = 0) { findPosition() }
+        }
+
         panel("Chiama la compagnia") {
             callButton("Soccorso stradale", policy.phone)
             callButton("Denuncia sinistri", policy.claimsPhone)
@@ -116,6 +138,70 @@ class ClaimActivity : LockedActivity() {
 
     private fun LinearLayout.callButton(name: String, number: String) {
         if (number.isNotBlank()) button("$name\n$number", icon = R.drawable.ic_telefono) { dial(number) }
+    }
+
+    private fun findPosition() {
+        if (!finder.allowed()) {
+            locationPermission.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            )
+            return
+        }
+        if (!finder.enabled()) {
+            showPositionProblem("La posizione del telefono è spenta: attivala e riprova.")
+            startOrExplain(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), "Attiva la posizione nelle impostazioni")
+            return
+        }
+        findButton.isEnabled = false
+        findButton.text = "Ricerca in corso…"
+        finder.find(
+            onFound = { found ->
+                showPosition(found)
+                lifecycleScope.launch {
+                    val complete = finder.withAddress(found)
+                    // Nel frattempo può essere arrivata una posizione più precisa.
+                    if (position == found && complete.address != null) showPosition(complete)
+                }
+            },
+            onEnd = { found ->
+                findButton.isEnabled = true
+                findButton.text = "Aggiorna la posizione"
+                if (!found && position == null) {
+                    showPositionProblem("Posizione non trovata. Spostati all'aperto e riprova, oppure descrivi il luogo a voce.")
+                }
+            },
+        )
+    }
+
+    private fun showPositionProblem(text: String) {
+        positionBox.removeAllViews()
+        positionBox.label(text)
+    }
+
+    private fun showPosition(found: Position) {
+        position = found
+        positionBox.removeAllViews()
+        found.address?.let { positionBox.label(it, size = 20f, bold = true) }
+        positionBox.data("Coordinate", found.coordinates, copy = true)
+        val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        positionBox.note("${found.accuracy}, ore $time")
+        positionBox.button("Invia la posizione", ButtonStyle.PRIMARY) {
+            val message = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, found.message())
+            startOrExplain(Intent.createChooser(message, "Invia la posizione con"), "Nessuna app per inviare messaggi")
+        }
+        positionBox.button("Usa come luogo dell'incidente") {
+            val place = fields[ClaimField.PLACE] ?: return@button
+            val written = place.text.toString().trim()
+            if (found.coordinates !in written) {
+                place.setText(if (written.isEmpty()) found.place else "$written\n${found.place}")
+            }
+            Toast.makeText(this, "Luogo inserito nella scheda", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onDestroy() {
+        if (::finder.isInitialized) finder.cancel()
+        super.onDestroy()
     }
 
     private fun inputType(field: ClaimField): Int = when (field) {

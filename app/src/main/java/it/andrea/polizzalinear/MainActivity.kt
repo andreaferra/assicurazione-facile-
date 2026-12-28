@@ -96,7 +96,8 @@ class MainActivity : LockedActivity() {
                 textSize = 15f
                 isChecked = store.lockEnabled
                 setOnClickListener { changeLock(isChecked) }
-            }, bottomDp = 0)
+            }, bottomDp = 4)
+            note("Con il blocco attivo anche le notifiche nascondono i dettagli.", bottomDp = 0)
         }
 
         button("Aggiungi polizza") { startActivity(Intent(context, PolicyActivity::class.java)) }

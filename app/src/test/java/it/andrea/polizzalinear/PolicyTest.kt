@@ -161,4 +161,14 @@ class PolicyTest {
         assertFalse(Policy("a", number = "123").isSamePolicyAs(Policy("b", number = "124")))
         assertFalse(Policy("a").isSamePolicyAs(Policy("b")))
     }
+
+    @Test
+    fun `testo della posizione`() {
+        val position = Position(45.584512, 9.274398, 12)
+        assertEquals("45.58451, 9.27440", position.place)
+        assertEquals(
+            "Sono qui:\nVia Roma 1, Monza\nhttps://maps.google.com/?q=45.58451,9.27440\nPrecisione: circa 12 m",
+            position.copy(address = "Via Roma 1, Monza").message(),
+        )
+    }
 }

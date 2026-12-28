@@ -70,11 +70,15 @@ object Alerts {
         val pending = PendingIntent.getActivity(
             context, tag.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // Con il blocco attivo i dettagli si leggono solo dentro l'app.
+        val hidden = Store(context).lockEnabled
+        val shownTitle = if (hidden) "Novità nell'app delle polizze" else title
+        val shownText = if (hidden) "Tocca per sbloccare e leggere." else text
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notifica)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentTitle(shownTitle)
+            .setContentText(shownText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(shownText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pending)
             .setAutoCancel(true)

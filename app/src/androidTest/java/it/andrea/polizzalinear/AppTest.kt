@@ -40,7 +40,10 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class AppTest {
     @get:Rule
-    val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+    val permission: GrantPermissionRule = GrantPermissionRule.grant(
+        Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+    )
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private lateinit var store: Store
@@ -160,6 +163,61 @@ class AppTest {
         assertEquals("tel:112", Emergency.call112().dataString)
         val providers = android.appwidget.AppWidgetManager.getInstance(context).installedProviders
         assertTrue(providers.any { it.provider.className == EmergencyWidget::class.java.name })
+    }
+
+    @Test
+    fun trovaLaPosizioneELaInserisceNellaDenuncia() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        val manager = context.getSystemService(android.location.LocationManager::class.java)
+        shell("appops set ${context.packageName} android:mock_location allow")
+        shell("cmd location set-location-enabled true")
+        val gps = android.location.LocationManager.GPS_PROVIDER
+        manager.addTestProvider(gps, android.location.provider.ProviderProperties.Builder().build())
+        manager.setTestProviderEnabled(gps, true)
+        try {
+            val intent = Intent(context, ClaimActivity::class.java).putExtra(PolicyActivity.EXTRA_ID, Policy.DEFAULT_ID)
+            ActivityScenario.launch<ClaimActivity>(intent).use { scenario ->
+                onView(withText("Trova la mia posizione")).perform(scrollTo(), click())
+                val limit = System.currentTimeMillis() + 25_000
+                var shown = false
+                while (!shown && System.currentTimeMillis() < limit) {
+                    manager.setTestProviderLocation(gps, android.location.Location(gps).apply {
+                        latitude = 45.58451
+                        longitude = 9.2744
+                        accuracy = 1f
+                        time = System.currentTimeMillis()
+                        elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                    })
+                    Thread.sleep(500)
+                    scenario.onActivity { activity ->
+                        val found = ArrayList<android.view.View>()
+                        activity.window.decorView.findViewsWithText(found, "45.58451, 9.27440", android.view.View.FIND_VIEWS_WITH_TEXT)
+                        shown = found.isNotEmpty()
+                    }
+                }
+                assertTrue("Posizione non mostrata", shown)
+                onView(withText("Usa come luogo dell'incidente")).perform(scrollTo())
+                screenshot("c-posizione")
+                onView(withText("Usa come luogo dell'incidente")).perform(click())
+            }
+            assertTrue("45.58451, 9.27440" in store.claim(Policy.DEFAULT_ID)[ClaimField.PLACE])
+        } finally {
+            manager.removeTestProvider(gps)
+        }
+    }
+
+    @Test
+    fun conIlBloccoLaNotificaNascondeIDettagli() {
+        store.lockEnabled = true
+        val message = Communication("m9", Policy.DEFAULT_ID, "Avviso", 1L, "Paga 67,67 € entro il 10/01/2027.", emptyList())
+        Alerts.send(context, Policy.DEFAULT, PolicyResult(1, listOf(message), emptyList(), setOf("m9")))
+        Thread.sleep(1000)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val shown = manager.activeNotifications.single { it.tag == "m9" }.notification.extras
+        manager.cancelAll()
+        store.lockEnabled = false
+        val text = listOf("android.title", "android.text", "android.bigText").joinToString { shown.getCharSequence(it).toString() }
+        assertTrue(text, "67,67" !in text && "Avviso" !in text && "Novità" in text)
     }
 
     @Test
