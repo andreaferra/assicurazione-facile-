@@ -85,6 +85,19 @@ class AppTest {
     }
 
     @Test
+    fun rileggeIPdfDopoUnAggiornamento() {
+        files.saveDocument("2026-01-10 polizza.pdf", samplePdf())
+        store.addDocument(Policy.DEFAULT_ID, "m-1", 1L, PolicyData(mapOf(PolicyData.HOLDER to "ROSSI MARIO DATA", PolicyData.VEHICLE to "x")))
+        store.savePolicy(Policy.DEFAULT.copy(number = "1234567890", holder = "ROSSI MARIO DATA", plate = "ZZ999ZZ"))
+        assertTrue(kotlinx.coroutines.runBlocking { SyncRunner.rereadIfNeeded(context) })
+        val policy = store.policies.single()
+        assertEquals("ROSSI MARIO", policy.holder)
+        assertEquals("15/01/2027", policy.endDate)
+        assertEquals("Un dato scritto a mano non cambia", "ZZ999ZZ", policy.plate)
+        assertTrue(!kotlinx.coroutines.runBlocking { SyncRunner.rereadIfNeeded(context) })
+    }
+
+    @Test
     fun mostraIDatiImportanti() {
         store.savePolicy(Policy.DEFAULT.copy(
             number = "1234567890", plate = "AB123CD", holder = "Mario Rossi", vehicle = "BYD Dolphin Surf", premium = "412,50",

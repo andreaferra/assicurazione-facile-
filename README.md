@@ -56,6 +56,8 @@ Se compili su un altro PC lo SHA-1 cambia e va aggiunto un altro client.
   numero polizza, targa, veicolo, intestatario, codice fiscale, date e premio.
 - I valori letti sono proposte: apri la polizza, tocca "Inserisci nei campi", controlla e salva. Se il PDF è una
   scansione, è protetto da password o contiene valori ambigui, il campo resta da compilare a mano.
+- Quando arriva un certificato più recente della stessa polizza (stesso numero), scadenza, decorrenza e premio si
+  aggiornano da soli e l'app avvisa. La scadenza è la fine del periodo pagato indicato nel certificato.
 - "Sinistro" raccoglie numeri da chiamare, dati, documenti, scheda dell'incidente e foto, e prepara l'email di
   denuncia. L'invio lo fai tu dalla tua app di posta.
 - I contatti Linear vengono dal set informativo auto 06/2026 di linear.it: verificali sulla tua polizza,

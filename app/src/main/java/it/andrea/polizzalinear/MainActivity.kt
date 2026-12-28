@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         store = Store(this)
         buildLayout()
+        lifecycleScope.launch { if (SyncRunner.rereadIfNeeded(this@MainActivity)) refreshLists() }
         if (store.autoSync) SyncWorker.setEnabled(this, true)
         if (savedInstanceState == null && Build.VERSION.SDK_INT >= 33 && !Alerts.canNotify(this)) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -141,7 +142,7 @@ class MainActivity : ComponentActivity() {
             }
             data("Numero polizza", policy.number, onBrand = true)
             pair({ data("Scadenza", policy.endDate, onBrand = true) }, {
-                data("Premio annuo", policy.premium.let { if (it.isBlank() || '€' in it) it else "$it €" }, onBrand = true)
+                data("Premio", policy.premium.let { if (it.isBlank() || '€' in it) it else "$it €" }, onBrand = true)
             })
             if (policy.holder.isNotBlank()) data("Intestatario", policy.holder, onBrand = true)
             label("Vedi e modifica i dati", size = 14f, bold = true, color = Palette.onBrandMuted, bottomDp = 0)

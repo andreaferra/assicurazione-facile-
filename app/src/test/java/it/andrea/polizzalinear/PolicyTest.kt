@@ -98,4 +98,60 @@ class PolicyTest {
         val text = "Scade il 15/01/2027, premio € 1.412,50 o 300 euro. Tel. 051 7193456."
         assertEquals(listOf("15/01/2027", "€ 1.412,50", "300 euro"), MailText.factRanges(text).map { text.substring(it) })
     }
+
+    /** Stessa impaginazione del certificato mensile di Linear, con dati inventati. */
+    private fun certificate(from: String, to: String) = """
+        CERTIFICATO DI ASSICURAZIONE e QUIETANZA DI PAGAMENTO - Polizza n. 12345678
+        CONTRAENTE Rossi Mario DATA PAGAMENTO 26/12/2026
+        Codice fiscale RSSMRA80A01F205X INIZIO VALIDITA' DELLA COPERTURA
+        VIA GIUSEPPE VERDI 10 DALLE ORE 24:00 DEL $from
+        20900 MONZA MB PERIODO PER IL QUALE E' STATO PAGATO IL PREMIO
+        TIPO VEICOLO Autovettura Privato DALLE ORE 24:00 DEL $from
+        MODELLO MARCA MODELLO MODELLO 1.0 100 CV ALLE ORE 24:00 DEL $to
+        TARGA AB 123 CD
+        RC AUTO e ALTRI SERVIZI TASSE S.S.N TOTALE
+        Premio pagato € 50,00 € 7,00 € 2,00 € 59,00
+        CARTA INTERNAZIONALE DI ASSICURAZIONE VEICOLI A MOTORE Rossi Mario
+    """.trimIndent()
+
+    @Test
+    fun `legge il certificato Linear`() = assertEquals(
+        mapOf(
+            PolicyData.NUMBER to "12345678", PolicyData.HOLDER to "Rossi Mario", PolicyData.PLATE to "AB123CD",
+            PolicyData.TAX_CODE to "RSSMRA80A01F205X", PolicyData.VEHICLE to "MARCA MODELLO 1.0 100 CV",
+            PolicyData.START to "31/12/2026", PolicyData.END to "31/01/2027", PolicyData.PREMIUM to "59,00",
+            PolicyData.ADDRESS to "VIA GIUSEPPE VERDI 10, 20900 MONZA MB",
+        ),
+        PolicyReader.read(certificate("31/12/2026", "31/01/2027")).values,
+    )
+
+    @Test
+    fun `intestatario senza altre voci`() {
+        fun holder(line: String) = PolicyReader.read(line).values[PolicyData.HOLDER]
+        assertEquals("Rossi Mario", holder("CONTRAENTE Rossi Mario ALTRA VOCE"))
+        assertEquals("ROSSI MARIO", holder("Contraente: ROSSI MARIO Nato a Monza"))
+        assertEquals("ROSSI MARIO", holder("CONTRAENTE ROSSI MARIO DATA PAGAMENTO 26/12/2026"))
+        assertEquals("De Rossi Anna Maria", holder("CONTRAENTE De Rossi Anna Maria\nVIA ROMA"))
+    }
+
+    @Test
+    fun `il nuovo certificato aggiorna la copertura della stessa polizza`() {
+        val documents = listOf("31/12/2026" to "31/01/2027", "30/11/2026" to "31/12/2026")
+            .map { (from, to) -> PolicyReader.read(certificate(from, to)) }
+        val policy = Policy("x", number = "12345678", holder = "Scritto a mano", endDate = "31/12/2026")
+        val renewed = policy.renewedWith(documents)!!
+        assertEquals("31/01/2027", renewed.endDate)
+        assertEquals("59,00", renewed.premium)
+        assertEquals("Scritto a mano", renewed.holder)
+        assertEquals("31/01/2027", policy.copy(endDate = "").renewedWith(documents)?.endDate)
+        assertEquals(null, renewed.renewedWith(documents))
+        assertEquals(null, policy.copy(number = "999").renewedWith(documents))
+        assertEquals(null, policy.copy(number = "").renewedWith(documents))
+    }
+
+    @Test
+    fun `il tipo di veicolo non è il modello`() {
+        val data = PolicyReader.read("Tipo veicolo: Autovettura\nUso del veicolo: privato\nTIPO VEICOLO Autovettura Privato")
+        assertEquals(null, data.values[PolicyData.VEHICLE])
+    }
 }

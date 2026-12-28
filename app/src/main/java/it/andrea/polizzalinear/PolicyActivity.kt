@@ -84,7 +84,7 @@ class PolicyActivity : ComponentActivity() {
                     { startDate = field("Decorrenza", policy.startDate, "gg/mm/aaaa", date) },
                     { endDate = field("Scadenza", policy.endDate, "gg/mm/aaaa", date) },
                 )
-                premium = field("Premio annuo (€)", policy.premium, type = InputType.TYPE_CLASS_TEXT)
+                premium = field("Premio (€)", policy.premium, type = InputType.TYPE_CLASS_TEXT)
             }
             panel("Veicolo") {
                 plate = field("Targa", policy.plate, "AB123CD", capitals)
@@ -144,6 +144,7 @@ class PolicyActivity : ComponentActivity() {
                     PolicyData.NUMBER to number, PolicyData.PLATE to plate, PolicyData.VEHICLE to vehicle,
                     PolicyData.HOLDER to holder, PolicyData.TAX_CODE to taxCode, PolicyData.START to startDate,
                     PolicyData.END to endDate, PolicyData.PREMIUM to premium,
+                PolicyData.ADDRESS to address,
                 )
                 data.forEach { (key, value) -> targets[key]?.setText(value) }
                 Toast.makeText(context, "Controlla i campi e tocca Salva", Toast.LENGTH_LONG).show()

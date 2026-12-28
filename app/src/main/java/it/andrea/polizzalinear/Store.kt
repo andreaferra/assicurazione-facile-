@@ -39,7 +39,7 @@ class Store(context: Context) {
         policies = policies.filter { it.id != id }
         communications = communications.filter { it.policyId != id }
         prefs.edit().remove("viste-$id").remove("scaricati-$id").remove("letti-$id").remove("sinistro-$id")
-            .remove("cartella-$id").apply()
+            .remove("cartella-$id").remove("lettore-$id").apply()
     }
 
     fun seenMessages(policyId: String): Set<String> {
@@ -70,6 +70,17 @@ class Store(context: Context) {
         }
         val keys = prefs.getStringSet("scaricati-$policyId", null).orEmpty() + key
         prefs.edit().putStringSet("scaricati-$policyId", keys).apply()
+    }
+
+    fun documentData(policyId: String): List<PolicyData> = readEntries(policyId).map { PolicyData.fromJson(it) }
+
+    fun readerVersion(policyId: String): Int = prefs.getInt("lettore-$policyId", 1)
+
+    /** Sostituisce i dati letti con una versione precedente del lettore. */
+    fun replaceDocumentData(policyId: String, data: List<Pair<Long, PolicyData>>) = synchronized(lock) {
+        writeList("letti-$policyId", data.filter { it.second.values.isNotEmpty() }
+            .map { (received, values) -> values.toJson().put("ricevuto", received.toString()) })
+        prefs.edit().putInt("lettore-$policyId", PolicyReader.VERSION).apply()
     }
 
     private fun readEntries(policyId: String): List<JSONObject> = readList("letti-$policyId") { it }.orEmpty()

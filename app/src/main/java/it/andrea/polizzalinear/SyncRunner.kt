@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 /** Serve il consenso dell'utente: pendingIntent apre la schermata di Google. */
 class ConsentRequiredException(val pendingIntent: PendingIntent) : Exception("Serve l'autorizzazione Google")
@@ -48,6 +49,7 @@ object SyncRunner {
     suspend fun run(context: Context): String = mutex.withLock {
         val appContext = context.applicationContext
         val store = Store(appContext)
+        withContext(Dispatchers.IO) { reread(appContext, store) }
         val summary = mutableListOf<String>()
         for (policy in store.policies) {
             val archive = PhoneArchive(appContext, store, policy.id)
@@ -58,13 +60,47 @@ object SyncRunner {
             store.saveResult(policy.id, result)
             Alerts.send(appContext, policy, result)
             summary += describe(policy, result)
+            val renewed = policy.renewedWith(store.documentData(policy.id))
+            if (renewed != null) {
+                store.savePolicy(renewed)
+                Alerts.renewed(appContext, renewed)
+                summary += "Copertura aggiornata fino al ${renewed.endDate}."
+            }
+            val current = renewed ?: policy
             val data = store.readData(policy.id)
-            if (data != dataBefore && data.newFor(policy).isNotEmpty()) {
-                Alerts.dataToConfirm(appContext, policy)
+            if (data != dataBefore && data.newFor(current).isNotEmpty()) {
+                Alerts.dataToConfirm(appContext, current)
                 summary += "Dati letti dai PDF: apri la polizza per controllarli."
             }
         }
         summary.joinToString("\n").ifEmpty { "Nessuna polizza inserita." }
+    }
+
+    /** Dopo un aggiornamento dell'app rilegge i PDF già sul telefono. Vero se qualcosa è cambiato. */
+    suspend fun rereadIfNeeded(context: Context): Boolean = mutex.withLock {
+        withContext(Dispatchers.IO) { reread(context.applicationContext, Store(context)) }
+    }
+
+    private fun reread(context: Context, store: Store): Boolean {
+        val outdated = store.policies.filter { store.readerVersion(it.id) < PolicyReader.VERSION }
+        for (policy in outdated) {
+            val files = LocalFiles(context, policy.id)
+            val before = store.readData(policy.id).values
+            store.replaceDocumentData(policy.id, files.documents()
+                .filter { it.extension.equals("pdf", ignoreCase = true) }
+                .map { file ->
+                    // I file si chiamano "2026-12-26 nome.pdf", con la data della mail.
+                    val received = runCatching { LocalDate.parse(file.name.take(10)).toEpochDay() * 86_400_000L }.getOrDefault(0L)
+                    received to PolicyReader.read(files.pdfText(file.readBytes()).orEmpty())
+                })
+            // Corregge solo i valori che la scheda aveva preso tali e quali dalla vecchia lettura.
+            val after = store.readData(policy.id).values
+            val shown = PolicyData(before).newFor(policy).keys
+            val corrected = policy.with(after.filterKeys { it in before && it !in shown })
+            val updated = corrected.renewedWith(store.documentData(policy.id)) ?: corrected
+            if (updated != policy) store.savePolicy(updated)
+        }
+        return outdated.isNotEmpty()
     }
 
     private suspend fun <T> withFreshToken(context: Context, block: (String) -> T): T {

@@ -51,6 +51,11 @@ object Alerts {
         Intent(context, PolicyActivity::class.java).putExtra(PolicyActivity.EXTRA_ID, policy.id),
     )
 
+    fun renewed(context: Context, policy: Policy) = show(
+        context, "rinnovo-${policy.id}", "${policy.name}: copertura fino al ${policy.endDate}",
+        "Letta dall'ultimo certificato ricevuto.", Intent(context, MainActivity::class.java),
+    )
+
     fun consentNeeded(context: Context) = show(
         context, "consenso", "Serve l'autorizzazione Google", "Apri l'app e tocca \"Controlla ora\".",
         Intent(context, MainActivity::class.java),
