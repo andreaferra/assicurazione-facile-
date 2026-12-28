@@ -9,14 +9,13 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.core.widget.doAfterTextChanged
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.util.UUID
 
 /** Scheda della polizza: dati, filtri di ricerca e avvisi. */
-class PolicyActivity : ComponentActivity() {
+class PolicyActivity : LockedActivity() {
 
     private lateinit var store: Store
     private lateinit var policyId: String

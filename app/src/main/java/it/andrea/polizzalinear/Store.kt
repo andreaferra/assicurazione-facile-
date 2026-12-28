@@ -21,6 +21,11 @@ class Store(context: Context) {
         get() = prefs.getBoolean("auto", false)
         set(value) = prefs.edit().putBoolean("auto", value).apply()
 
+    /** Chiede impronta o PIN all'apertura. */
+    var lockEnabled: Boolean
+        get() = prefs.getBoolean("blocco", false)
+        set(value) = prefs.edit().putBoolean("blocco", value).apply()
+
     var lastOutcome: String
         get() = prefs.getString("esito", null) ?: "Nessun controllo eseguito."
         set(value) = prefs.edit().putString("esito", value).apply()

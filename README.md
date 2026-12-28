@@ -66,6 +66,11 @@ Se compili su un altro PC lo SHA-1 cambia e va aggiunto un altro client.
   si modificano nella scheda.
 - L'email avvisa la compagnia, ma la richiesta formale di risarcimento diretto va fatta con raccomandata A/R o PEC.
 
+## Protezione
+
+"Chiedi impronta o PIN all'apertura" blocca tutte le schermate, anche quelle aperte dalle notifiche. Il blocco torna
+dopo un minuto fuori dall'app. Si usa l'identificazione del telefono: l'app non vede né impronta né PIN.
+
 ## Da sapere
 
 - Con la schermata di consenso in stato "Test", l'autorizzazione scade dopo 7 giorni e l'app te la richiede.

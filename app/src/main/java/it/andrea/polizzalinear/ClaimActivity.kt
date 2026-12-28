@@ -12,14 +12,13 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.widget.doAfterTextChanged
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /** Tutto quello che serve in caso di incidente: numeri, dati, documenti, foto e denuncia. */
-class ClaimActivity : ComponentActivity() {
+class ClaimActivity : LockedActivity() {
 
     private lateinit var store: Store
     private lateinit var policy: Policy

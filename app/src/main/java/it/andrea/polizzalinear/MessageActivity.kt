@@ -1,10 +1,9 @@
 package it.andrea.polizzalinear
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 
 /** Testo di una comunicazione; si apre anche toccando la notifica. */
-class MessageActivity : ComponentActivity() {
+class MessageActivity : LockedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

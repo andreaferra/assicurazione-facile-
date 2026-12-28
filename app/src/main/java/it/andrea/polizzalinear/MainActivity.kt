@@ -14,7 +14,6 @@ import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
@@ -27,11 +26,12 @@ import java.io.IOException
 import java.time.LocalDate
 
 /** Le polizze con i dati importanti, i documenti e le comunicazioni. */
-class MainActivity : ComponentActivity() {
+class MainActivity : LockedActivity() {
 
     private lateinit var store: Store
     private lateinit var syncButton: Button
     private lateinit var updateButton: Button
+    private lateinit var lockBox: CheckBox
     private lateinit var status: TextView
     private lateinit var policyList: LinearLayout
     private lateinit var details: LinearLayout
@@ -80,9 +80,34 @@ class MainActivity : ComponentActivity() {
 
         details = column()
 
+        panel("Protezione") {
+            lockBox = add(CheckBox(context).apply {
+                text = "Chiedi impronta o PIN all'apertura"
+                textSize = 15f
+                isChecked = store.lockEnabled
+                setOnClickListener { changeLock(isChecked) }
+            }, bottomDp = 0)
+        }
+
         button("Aggiungi polizza") { startActivity(Intent(context, PolicyActivity::class.java)) }
         updateButton = button("Cerca aggiornamenti", ButtonStyle.PLAIN, bottomDp = 0) { checkUpdates() }
         note("Versione ${installedVersion()}", bottomDp = 0).gravity = Gravity.CENTER_HORIZONTAL
+    }
+
+    /** Attivare o togliere il blocco richiede sempre l'identificazione. */
+    private fun changeLock(enabled: Boolean) {
+        lockBox.isChecked = store.lockEnabled
+        if (!AppLock.deviceSecure(this)) {
+            if (enabled) toast("Imposta prima un blocco schermo nelle impostazioni del telefono") else saveLock(false)
+            return
+        }
+        authenticate { success -> if (success) saveLock(enabled) }
+    }
+
+    private fun saveLock(enabled: Boolean) {
+        AppLock.unlock()
+        store.lockEnabled = enabled
+        lockBox.isChecked = enabled
     }
 
     private fun installedVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()

@@ -98,6 +98,46 @@ class AppTest {
     }
 
     @Test
+    fun conIlBloccoMostraIDatiSoloDopoIlPin() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        store.lockEnabled = true
+        AppLock.lock()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            assertTrue("Senza blocco schermo non si resta chiusi fuori", contentVisible(scenario))
+        }
+        shell("locksettings set-pin 1234")
+        try {
+            AppLock.lock()
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                Thread.sleep(3000)
+                assertTrue("I dati devono essere nascosti", !contentVisible(scenario))
+                screenshot("a-blocco")
+                shell("input text 1234")
+                shell("input keyevent 66")
+                val limit = System.currentTimeMillis() + 15_000
+                while (!contentVisible(scenario) && System.currentTimeMillis() < limit) Thread.sleep(500)
+                assertTrue("Il PIN deve sbloccare", contentVisible(scenario))
+            }
+        } finally {
+            shell("locksettings clear --old 1234")
+            store.lockEnabled = false
+        }
+    }
+
+    private fun contentVisible(scenario: ActivityScenario<MainActivity>): Boolean {
+        var visible = false
+        scenario.onActivity {
+            visible = it.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0).visibility == android.view.View.VISIBLE
+        }
+        return visible
+    }
+
+    private fun shell(command: String) {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+    }
+
+    @Test
     fun mostraIDatiImportanti() {
         store.savePolicy(Policy.DEFAULT.copy(
             number = "1234567890", plate = "AB123CD", holder = "Mario Rossi", vehicle = "BYD Dolphin Surf", premium = "412,50",
