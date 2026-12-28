@@ -154,4 +154,11 @@ class PolicyTest {
         val data = PolicyReader.read("Tipo veicolo: Autovettura\nUso del veicolo: privato\nTIPO VEICOLO Autovettura Privato")
         assertEquals(null, data.values[PolicyData.VEHICLE])
     }
+
+    @Test
+    fun `riconosce una polizza inserita due volte`() {
+        assertTrue(Policy("a", number = "ab 123-45").isSamePolicyAs(Policy("b", number = "AB12345")))
+        assertFalse(Policy("a", number = "123").isSamePolicyAs(Policy("b", number = "124")))
+        assertFalse(Policy("a").isSamePolicyAs(Policy("b")))
+    }
 }

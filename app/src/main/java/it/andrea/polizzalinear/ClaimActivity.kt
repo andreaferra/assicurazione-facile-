@@ -52,6 +52,9 @@ class ClaimActivity : LockedActivity() {
 
     private fun buildLayout() = with(screen("Sinistro")) {
         button("Emergenza: chiama il 112", ButtonStyle.DANGER, R.drawable.ic_telefono) { dial("112") }
+        button("Chiama con Where ARE U\nInvia anche la posizione", ButtonStyle.DANGER, R.drawable.ic_posizione) {
+            Emergency.openWhereAreU(context)
+        }
         panel("Chiama la compagnia") {
             callButton("Soccorso stradale", policy.phone)
             callButton("Denuncia sinistri", policy.claimsPhone)

@@ -138,6 +138,45 @@ class AppTest {
     }
 
     @Test
+    fun ilWidgetApreWhereAreUOIlPlayStore() {
+        val density = context.resources.displayMetrics.density
+        lateinit var widget: android.view.View
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            widget = EmergencyWidget.views(context).apply(context, android.widget.FrameLayout(context))
+            val width = android.view.View.MeasureSpec.makeMeasureSpec((330 * density).toInt(), android.view.View.MeasureSpec.EXACTLY)
+            val height = android.view.View.MeasureSpec.makeMeasureSpec((66 * density).toInt(), android.view.View.MeasureSpec.EXACTLY)
+            widget.measure(width, height)
+            widget.layout(0, 0, widget.measuredWidth, widget.measuredHeight)
+        }
+        assertTrue(widget.findViewById<android.view.View>(R.id.where_are_u).hasOnClickListeners())
+        assertTrue(widget.findViewById<android.view.View>(R.id.chiama_112).hasOnClickListeners())
+        val image = Bitmap.createBitmap(widget.width, widget.height, Bitmap.Config.ARGB_8888)
+        widget.draw(android.graphics.Canvas(image))
+        save("b-widget", image)
+
+        // Sull'emulatore Where ARE U non c'è: si apre la pagina dell'app ufficiale.
+        assertTrue(!Emergency.isWhereAreUInstalled(context))
+        assertEquals("https://play.google.com/store/apps/details?id=it.Beta80Group.whereareu", Emergency.whereAreU(context).dataString)
+        assertEquals("tel:112", Emergency.call112().dataString)
+        val providers = android.appwidget.AppWidgetManager.getInstance(context).installedProviders
+        assertTrue(providers.any { it.provider.className == EmergencyWidget::class.java.name })
+    }
+
+    @Test
+    fun avvisaSeLaPolizzaEsisteGia() {
+        store.savePolicy(Policy.DEFAULT.copy(number = "1234567890"))
+        ActivityScenario.launch(PolicyActivity::class.java).use {
+            field("Nome", "Doppia")
+            field("Numero polizza", "1234567890")
+            field("Mittente (dominio o indirizzo)", "linear.it")
+            onView(withText("Salva")).perform(click())
+            onView(withText("Hai già questa polizza")).check(matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
+            onView(withText("Annulla")).perform(click())
+        }
+        assertEquals(1, store.policies.size)
+    }
+
+    @Test
     fun mostraIDatiImportanti() {
         store.savePolicy(Policy.DEFAULT.copy(
             number = "1234567890", plate = "AB123CD", holder = "Mario Rossi", vehicle = "BYD Dolphin Surf", premium = "412,50",
@@ -240,11 +279,14 @@ class AppTest {
     }
 
     private fun screenshot(name: String) {
-        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.waitForIdleSync()
         Thread.sleep(500)
-        val image = instrumentation.uiAutomation.takeScreenshot() ?: return
+        save(name, instrumentation.uiAutomation.takeScreenshot() ?: return)
+    }
+
+    private fun save(name: String, image: Bitmap) {
+        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
         File(folder).mkdirs()
         File(folder, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="where_are_u" translatable="false">Where ARE U</string>
+    <string name="numero_112" translatable="false">112</string>
+    <string name="widget_posizione">Invia la posizione</string>
+    <string name="widget_where_are_u">Apri 112 Where ARE U, che chiama e invia la posizione</string>
+    <string name="widget_112">Apri il telefono con il 112 pronto</string>
+    <string name="widget_nome">Emergenza 112</string>
+    <string name="widget_descrizione">Apre 112 Where ARE U oppure prepara la chiamata al 112.</string>
+</resources>

@@ -1,6 +1,7 @@
 package it.andrea.polizzalinear
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -216,8 +217,26 @@ class PolicyActivity : LockedActivity() {
             problem.first.requestFocus()
             return
         }
+        val duplicate = store.policies.find { it.id != policy.id && it.isSamePolicyAs(policy) }
+        if (duplicate == null) saveAndClose(policy) else askAboutDuplicate(policy, duplicate)
+    }
+
+    private fun saveAndClose(policy: Policy) {
         store.savePolicy(if (isNew) policy.withKnownContacts() else policy)
         finish()
+    }
+
+    private fun askAboutDuplicate(policy: Policy, duplicate: Policy) {
+        AlertDialog.Builder(this)
+            .setTitle("Hai già questa polizza")
+            .setMessage("La scheda \"${duplicate.name}\" ha lo stesso numero, ${duplicate.number}.")
+            .setPositiveButton("Apri quella scheda") { _, _ ->
+                startActivity(Intent(this, PolicyActivity::class.java).putExtra(EXTRA_ID, duplicate.id))
+                finish()
+            }
+            .setNeutralButton("Salva comunque") { _, _ -> saveAndClose(policy) }
+            .setNegativeButton("Annulla", null)
+            .show()
     }
 
     private fun isDate(value: String): Boolean = value.isEmpty() || try {

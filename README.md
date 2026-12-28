@@ -66,6 +66,13 @@ Se compili su un altro PC lo SHA-1 cambia e va aggiunto un altro client.
   si modificano nella scheda.
 - L'email avvisa la compagnia, ma la richiesta formale di risarcimento diretto va fatta con raccomandata A/R o PEC.
 
+## Widget di emergenza
+
+Il widget per la schermata Home apre [112 Where ARE U](https://where.areu.lombardia.it), l'app ufficiale di AREU che
+chiama il 112 inviando la posizione, oppure prepara la chiamata diretta al 112. Se Where ARE U non è installata apre la
+sua pagina sul Play Store. La chiamata si avvia sempre nell'app aperta. Il widget non mostra dati e funziona anche con
+il blocco attivo. Questa app non è collegata ad AREU.
+
 ## Protezione
 
 "Chiedi impronta o PIN all'apertura" blocca tutte le schermate, anche quelle aperte dalle notifiche. Il blocco torna

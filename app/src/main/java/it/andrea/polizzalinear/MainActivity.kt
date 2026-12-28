@@ -80,6 +80,16 @@ class MainActivity : LockedActivity() {
 
         details = column()
 
+        panel("Widget di emergenza") {
+            label("Un tocco dalla schermata Home per aprire 112 Where ARE U, che invia anche la posizione, o chiamare il 112.")
+            if (!Emergency.isWhereAreUInstalled(context)) {
+                button("Installa 112 Where ARE U") { Emergency.openWhereAreU(context) }
+            }
+            button("Aggiungi il widget", bottomDp = 0) {
+                if (!EmergencyWidget.pin(context)) toast("Tieni premuta la schermata Home, scegli Widget e cerca Polizza Linear")
+            }
+        }
+
         panel("Protezione") {
             lockBox = add(CheckBox(context).apply {
                 text = "Chiedi impronta o PIN all'apertura"

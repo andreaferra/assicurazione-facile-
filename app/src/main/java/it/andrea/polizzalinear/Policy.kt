@@ -70,6 +70,12 @@ data class Policy(
         null
     }
 
+    /** Stesso numero di polizza, senza badare a spazi e maiuscole. */
+    fun isSamePolicyAs(other: Policy): Boolean {
+        fun normalized(value: String) = value.filter { it.isLetterOrDigit() }.uppercase()
+        return normalized(number).isNotEmpty() && normalized(number) == normalized(other.number)
+    }
+
     /** Dati indispensabili ancora da compilare. */
     val missingData: List<String>
         get() = listOf("numero polizza" to number, "targa" to plate, "scadenza" to endDate, "intestatario" to holder)
