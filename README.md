@@ -1,7 +1,9 @@
-# Polizza Linear
+# Assicurazione Facile
 
 App Android (Kotlin) che tiene i dati delle polizze, copia su Drive gli allegati delle mail della compagnia,
 legge le comunicazioni e manda un avviso. Non passa da nessun server: parla solo con le API Google.
+
+[Informativa sulla privacy](PRIVACY.md)
 
 ## Compilazione
 
